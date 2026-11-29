@@ -768,19 +768,11 @@ a.kit-list__item:focus-visible, button.kit-list__item:focus-visible { outline: n
 }
 /* Changing the theme: every surface changes at once (kit.js sets this for two frames), no part fading on its own. */
 :root[data-kit-theme-switching] *, :root[data-kit-theme-switching] *::before, :root[data-kit-theme-switching] *::after { transition: none !important; }
-/* Touch screens: every small control is reached over 44px without a bigger visible box (an invisible
-   ::after in :where(), so a part's own position wins). A busy button keeps its spinner (its ::after);
-   it takes no clicks anyway. Fields use at least 16px text, so the phone does not zoom in on them.
+/* Touch screens use the same sizes as a mouse: what is drawn is what is tapped, with no invisible
+   tap area, and every control is at least 24px drawn (WCAG 2.2 AA 2.5.8; operator, 28 Nov 2026).
+   Fields use at least 16px text, so the phone does not zoom in on them.
    Here, before the licence sections, so a page that uses none of their parts gets no licence note. */
 @media (pointer: coarse) {
-  :where(.kit-btn:not([aria-busy="true"]), .kit-segmented button, .kit-tab, .kit-calendar__day, .kit-iconbar__item, .kit-tags__remove, .kit-tip) { position: relative; }
-  :where(.kit-btn:not([aria-busy="true"]), .kit-segmented button, .kit-tab, .kit-calendar__day, .kit-iconbar__item, .kit-tags__remove, .kit-tip)::after {
-    content: ""; position: absolute; top: 50%; left: 50%;
-    width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
-  }
-  .kit-menu__item, .kit-tree__row, .kit-table__sort { min-height: 44px; }
-  .kit-slider { height: 44px; }
-  .kit-check input { width: 1.25rem; height: 1.25rem; }
   .kit-input, .kit-select, .kit-textarea, .kit-tags__input { font-size: max(16px, 1em); }
 }
 
@@ -925,14 +917,6 @@ button.kit-select::after { content: ""; flex: 0 0 auto; width: 0.4em; height: 0.
   .kit-reorder__line, .kit-splitpane.is-resizing > .kit-splitter::before { forced-color-adjust: none; background: Highlight; }
   .kit-splitter::before { background: CanvasText; }
 }
-/* Touch screens: rows and buttons of these parts reach 44px; the splitter's reach grows to 10px a side. */
-@media (pointer: coarse) {
-  .kit-option, .kit-daterange__preset, .kit-disclosure__head { min-height: 44px; }
-  .kit-number__step { min-width: 44px; }
-  .kit-otp__box { width: 2.75rem; }
-  .kit-splitter::after { inset: 0 -10px; }
-  .kit-splitpane--stacked > .kit-splitter::after { inset: -10px 0; }
-}
 
 /*
   Interactive components adapted from an open-source component library (MIT licence; see LICENSE-kokonutui.txt): hold button, search with suggestions, file drop zone, animated tabs,
@@ -1052,12 +1036,6 @@ button.kit-select::after { content: ""; flex: 0 0 auto; width: 0.4em; height: 0.
 .kit-switch input:focus-visible + .kit-switch__track { box-shadow: var(--kit-focus); }
 .kit-switch input:disabled + .kit-switch__track, .kit-switch input[aria-disabled="true"] + .kit-switch__track { opacity: 0.5; }
 .kit-switch:has(input:disabled), .kit-switch:has(input[aria-disabled="true"]) { cursor: not-allowed; }
-/* Touch screens: the switch grows to 46 x 28 with a 22px knob, easier to hit and to see. */
-@media (pointer: coarse) {
-  .kit-switch__track { width: 46px; height: 28px; }
-  .kit-switch__track::after { width: 22px; height: 22px; top: 3px; left: 3px; }
-  .kit-switch input:checked + .kit-switch__track::after { transform: translateX(18px); }
-}
 @media (prefers-reduced-motion: reduce) { .kit-switch__track, .kit-switch__track::after { transition: none; } }
 
 /* Menu (adapted from an open-source component library, MIT; as a general menu): <div class="kit-menu"><button class="kit-btn" type="button"
