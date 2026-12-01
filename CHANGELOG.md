@@ -4,6 +4,8 @@ All notable changes to StreamHub are listed here, newest first.
 
 ## [Unreleased]
 
+## [v0.1.173] - 2026-12-01
+
 ### Added
 
 - Settings > Copilot APIs: connect StreamHub to an Entra ID app registration and use the Microsoft 365 Copilot APIs. Enter the Tenant ID and Client ID; the section shows what the registration needs (platform, redirect URI `http://localhost/auth/graph`, public client flows, the delegated permissions, admin consent, licence) with copy buttons. Sign in with the browser (OAuth 2.0 authorization code with PKCE) or with a device code; an admin can grant consent for the organisation from the same place. No client secret is used. The tokens stay on this computer, sealed for your Windows account, and are renewed by themselves, also after a Conditional Access claims challenge. Test connection checks the sign-in and each API in use.
