@@ -49,6 +49,8 @@ function Get-Total {
     foreach ($v in $Values) { $sum += $v }
     Write-Output $sum
 }
+function global:New-One { 1 }
+function global:New-Two { 2 }
 Get-Total -Values 1, 2
 '@
     'config.yml' = T @'
@@ -190,6 +192,7 @@ $bad = @(
     @{ f = 'tool.ps1'; t = "function A {`n  Write-Output 1`n"; e = 'line \d+: .*(brace|\})' }
     @{ f = 'tool.ps1'; t = "`$a = 'abc`nWrite-Output `$a"; e = 'line \d+: .*string' }
     @{ f = 'tool.ps1'; t = "function A { 1 }`nfunction A { 2 }"; e = "line 2: function 'A' is defined a second time" }
+    @{ f = 'tool.ps1'; t = "function A { 1 }`nfunction global:A { 2 }"; e = "line 2: function 'A' is defined a second time" }   # the scope prefix is not part of the name
     # YAML
     @{ f = 'config.yml'; t = "build:`n`tcommand: x"; e = 'line 2: tabs in the indentation' }
     @{ f = 'config.yml'; t = "name: a`nversion: 1`nname: b"; e = "line 3: duplicate key 'name' \(also at line 1\)" }

@@ -99,3 +99,10 @@ deviations" and from a `design:` mark; each keeps the date it was first recorded
 - By: operator
 - Intent: see when a step ran without hovering
 - Decision: a `<time>` in the card header before the duration, showing HH:mm, with the full date on hover; the minute dividers stay
+
+## D-013 A second route to Copilot through the Copilot APIs — active
+- Date: 2026-12-01
+- By: operator
+- Intent: use the Microsoft 365 Copilot APIs with an Entra ID app registration, set up entirely in Settings
+- Decision: the Chat API and the Retrieval API together; browser sign-in (authorization code with PKCE) with device code as a choice; a public client only, never a client secret; the MCP server without the web app uses the same route and sign-in methods. The browser route stays the default
+- Revisit when: the Chat API leaves preview, or a tenant needs a confidential client

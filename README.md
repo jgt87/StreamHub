@@ -29,6 +29,7 @@ Automating Copilot Chat may be subject to your organisation's policies; check be
 - [Install and updates](#install-and-updates)
   - [Updating](#updating)
   - [Staying signed in (single sign-on)](#staying-signed-in-single-sign-on)
+  - [Microsoft 365 Copilot APIs (optional)](#microsoft-365-copilot-apis-optional)
 - [Configuration](#configuration)
 - [Logging and diagnostics](#logging-and-diagnostics)
 - [Troubleshooting](#troubleshooting)
@@ -146,7 +147,7 @@ The parts a coding harness (an agent that reads, changes and runs a project for 
 
 | Aspect | What it means | How StreamHub covers it |
 |---|---|---|
-| Model | The language model that plans and writes the code | Microsoft 365 Copilot Chat in Edge, driven through the DevTools protocol; Copilot's response mode (Auto, Quick, Think deeper) and its agents Researcher and Analyst can be chosen per message |
+| Model | The language model that plans and writes the code | Microsoft 365 Copilot Chat in Edge, driven through the DevTools protocol; Copilot's response mode (Auto, Quick, Think deeper) and its agents Researcher and Analyst can be chosen per message. Or, with an app registration, the Microsoft 365 Copilot Chat API (preview) on Microsoft Graph |
 | Instructions (system prompt) | What the model is told about its job, tools and rules | Small prompt parts in `prompts/`, put together per request by task kind (chat, assistant, project, coding, mixed); each part is sent once per chat, with a short recap on follow-ups |
 | Tools and actions | How the model asks the harness to do something | `ACTION` blocks in Copilot's reply: `read`, `glob`, `grep`, `find`, `web`, `write`, `edit`, `run`, `remember`, `todo`, `done`; each shows as a card in the chat |
 | Reading and searching code | Getting the right code in front of the model | Reads (whole files or line ranges widened to whole blocks), file lists, text search, symbol lookup, `@path` to attach a file, "Used by" lines from the import index, and a code map (functions and ids with line numbers, within a size budget) with the first message of a chat |
@@ -322,6 +323,36 @@ On a PC joined to Microsoft Entra ID, Copilot can instead sign in by itself with
 | Open Edge's profile settings | Opens Edge's own page in StreamHub's Edge window, to check or change it by hand |
 
 `sso-setup.cmd` does the same from a command window (`-Yes` skips the question, `-Off` turns it off). The system check at start shows whether this PC can use single sign-on. It reads only the yes/no fields of `dsregcmd /status`, never account names or ids.
+
+### Microsoft 365 Copilot APIs (optional)
+
+StreamHub can also reach Copilot through the [Microsoft 365 Copilot APIs](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/copilot-apis-overview) on Microsoft Graph, with an app registration your organisation makes in Microsoft Entra ID. Everything is set in **Settings > Copilot APIs**.
+
+Requirements: a Microsoft 365 Copilot licence for every user, the Microsoft global cloud, and an admin who creates the app registration and grants consent. The Chat API is a preview (beta): Microsoft may change it.
+
+The app registration:
+
+| Item | Value |
+|---|---|
+| Supported account types | Accounts in this organizational directory only (single tenant) |
+| Platform | Mobile and desktop applications |
+| Redirect URI | `http://localhost/auth/graph` (Entra ignores the port of a localhost address) |
+| Allow public client flows | Yes (needed for the device code sign-in) |
+| Client secret or certificate | None: StreamHub is a public client |
+| API permissions | Microsoft Graph, delegated. Chat API: Sites.Read.All, Mail.Read, People.Read.All, OnlineMeetingTranscript.Read.All, Chat.Read, ChannelMessage.Read.All, ExternalItem.Read.All (all are needed). Retrieval API: Files.Read.All, Sites.Read.All, ExternalItem.Read.All |
+| Admin consent | Granted for the organisation (an admin can use Grant admin consent in the same Settings section) |
+
+Then, in Settings > Copilot APIs:
+1. Enter the Tenant ID and the Client ID.
+2. Set How StreamHub reaches Copilot to chat-api, or turn on Search work files, or both.
+3. Choose the sign-in method: browser (OAuth 2.0 authorization code with PKCE) or device code.
+4. Press Sign in, then Test connection.
+
+On the chat-api route, StreamHub sends messages to the Chat API instead of to Copilot in Edge. A new chat starts a new conversation, and attached files go as their OneDrive or SharePoint address. Researcher, Analyst, Work IQ and the response picker work only on the browser route. With Search work files on, Copilot can ask for text extracts from SharePoint, OneDrive or Copilot connectors (`ACTION retrieve`), with your own access. Microsoft allows 200 searches per user per hour.
+
+The tokens are kept in `%LOCALAPPDATA%\StreamHub\graph\token.dat`, sealed with DPAPI for your Windows account, and renewed by themselves. Sign out deletes them. The MCP server uses the same route. Without the web app, it signs in by itself: it opens the browser, or its error message gives the device code.
+
+Not offered, and why: a client secret or certificate (a secret on each PC does not stay secret), app-only access (the APIs accept delegated permissions only), a username and password sign-in (it fails with multi-factor authentication, and StreamHub never stores a password), and Windows' own account broker (it needs a library that Windows PowerShell 5.1 does not ship).
 
 ## Configuration
 

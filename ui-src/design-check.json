@@ -31,12 +31,27 @@
       { "path": "data/sales.csv", "size": 512 }
     ] },
     "/api/hints": { "hints": [] },
-    "/api/settings": { "settings": [] }
+    "/api/settings": { "settings": [
+      { "key": "copilotApi.route", "group": "Copilot APIs", "label": "How StreamHub reaches Copilot", "help": "browser or chat-api.", "type": "select", "options": ["browser", "chat-api"], "value": "chat-api", "default": "browser", "custom": true },
+      { "key": "copilotApi.retrieval", "group": "Copilot APIs", "label": "Search work files for Copilot (Retrieval API)", "help": "Text extracts from SharePoint, OneDrive or connectors.", "type": "select", "options": ["off", "on"], "value": "on", "default": "off", "custom": true },
+      { "key": "copilotApi.tenantId", "group": "Copilot APIs", "label": "Tenant ID", "help": "The Directory (tenant) ID.", "type": "text", "placeholder": "contoso.onmicrosoft.com", "value": "contoso.onmicrosoft.com", "default": "", "custom": true },
+      { "key": "copilotApi.clientId", "group": "Copilot APIs", "label": "Client ID", "help": "The Application (client) ID.", "type": "text", "placeholder": "00000000-0000-0000-0000-000000000000", "value": "", "default": "", "custom": false },
+      { "key": "copilotApi.signInMethod", "group": "Copilot APIs", "label": "Sign-in method", "help": "browser or device-code.", "type": "select", "options": ["browser", "device-code"], "value": "browser", "default": "browser", "custom": false }
+    ] },
+    "/api/graph": { "graph": {
+      "status": { "wanted": true, "configured": false, "tenantOk": true, "clientOk": false, "signedIn": false, "account": "", "name": "", "signedInAt": "", "otherApp": false, "missing": [] },
+      "registration": { "supportedAccounts": "Accounts in this organizational directory only (single tenant)", "platform": "Mobile and desktop applications", "redirectUri": "http://localhost/auth/graph",
+        "publicClientFlows": "Yes (Authentication > Advanced settings > Allow public client flows)", "clientSecret": "None: StreamHub is a public client and never uses a secret",
+        "permissionType": "Microsoft Graph, delegated", "permissions": ["Sites.Read.All", "Mail.Read", "People.Read.All", "OnlineMeetingTranscript.Read.All", "Chat.Read", "ChannelMessage.Read.All", "ExternalItem.Read.All", "Files.Read.All"],
+        "adminConsent": "Most of these permissions need an admin to grant consent for the organisation", "licence": "Every user needs a Microsoft 365 Copilot licence", "cloud": "Microsoft global cloud only" },
+      "settings": { "route": "chat-api", "retrieval": "on", "signInMethod": "browser", "timeZone": "Europe/Amsterdam" },
+      "device": null, "browserPending": false, "consentPending": false, "note": "" } }
   },
   "views": [
     { "name": "chat", "path": "/", "ready": "[placeholder^=\"Ask Copilot\"]", "main": "[placeholder^=\"Ask Copilot\"]", "fill": true },
     { "name": "menu", "path": "/", "ready": "[placeholder^=\"Ask Copilot\"]", "steps": [{ "click": "Menu" }, { "wait": 400 }] },
     { "name": "settings", "path": "/", "ready": "[placeholder^=\"Ask Copilot\"]", "steps": [{ "clickSelector": "[aria-label=\"Settings\"]" }, { "wait": 400 }] },
+    { "name": "copilot apis settings", "path": "/", "ready": "[placeholder^=\"Ask Copilot\"]", "steps": [{ "clickSelector": "[aria-label=\"Settings\"]" }, { "wait": 400 }, { "click": "Copilot APIs" }, { "wait": 400 }] },
     { "name": "automation tab", "path": "/", "ready": "#tab-automation", "steps": [{ "clickSelector": "#tab-automation" }, { "wait": 500 }] },
     { "name": "history tab", "path": "/", "ready": "#tab-changes", "steps": [{ "clickSelector": "#tab-changes" }, { "wait": 500 }] },
     { "name": "actions tab", "path": "/", "ready": "#tab-tasks", "steps": [{ "clickSelector": "#tab-tasks" }, { "wait": 500 }] },

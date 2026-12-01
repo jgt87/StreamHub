@@ -664,8 +664,8 @@ export interface Setting {
   group: string;
   label: string;
   help: string;
-  /** number / select; toggle (on or off); commands (a list, one per line); info (shown, not changeable). */
-  type: "number" | "select" | "toggle" | "commands" | "list" | "info";
+  /** number / select; toggle (on or off); commands (a list, one per line); info (shown, not changeable); text (one line, checked by the server). */
+  type: "number" | "select" | "toggle" | "commands" | "list" | "info" | "text";
   /** For a list: what the empty box says. */
   placeholder?: string;
   value: string | number | boolean | string[] | null;
@@ -681,6 +681,49 @@ export interface Setting {
  * profileSso: the switch on Edge's profile page; unavailable = no work account on this PC.
  * copilot: where the Copilot tab is (chat = signed in).
  */
+/** Settings > Copilot APIs (lib/GraphAuth.psm1 Get-GraphStatus, Get-GraphRegistrationInfo; Server Get-GraphView). */
+export interface GraphView {
+  status: {
+    wanted: boolean;
+    configured: boolean;
+    tenantOk: boolean;
+    clientOk: boolean;
+    signedIn: boolean;
+    account: string;
+    name: string;
+    signedInAt: string;
+    /** Tokens on this computer belong to another tenant or app registration. */
+    otherApp: boolean;
+    /** Permissions the settings need that the sign-in does not carry. */
+    missing: string[];
+  };
+  registration: {
+    supportedAccounts: string;
+    platform: string;
+    redirectUri: string;
+    publicClientFlows: string;
+    clientSecret: string;
+    permissionType: string;
+    permissions: string[];
+    adminConsent: string;
+    licence: string;
+    cloud: string;
+  };
+  settings: { route: string; retrieval: string; signInMethod: string; timeZone: string };
+  /** A device code sign-in in progress. */
+  device: { userCode: string; verificationUri: string; expiresAt: string } | null;
+  browserPending: boolean;
+  /** An admin consent page is open; its answer comes back to the server. */
+  consentPending: boolean;
+  note: string;
+}
+
+export interface GraphCheck {
+  name: string;
+  ok: boolean;
+  text: string;
+}
+
 export interface SsoStatus {
   workAccount: boolean;
   profileSso: "on" | "on-auto" | "off" | "managed" | "signed-in-work" | "not-found" | "unavailable" | "edge-not-running" | "unknown";
@@ -951,6 +994,11 @@ export const api = {
   settings: () => call<{ settings: Setting[] }>("GET", "/api/settings").then((r) => (Array.isArray(r.settings) ? r.settings : [])),
   setSetting: (key: string, value: Setting["value"]) =>
     call<{ ok: boolean; settings: Setting[] }>("POST", "/api/settings", { key, value }).then((r) => ({ ...r, settings: Array.isArray(r.settings) ? r.settings : [] })),
+  graph: () => call<{ graph: GraphView }>("GET", "/api/graph").then((r) => r.graph),
+  graphSignIn: () => call<{ ok: boolean; url?: string; graph: GraphView }>("POST", "/api/graph/signin"),
+  graphConsent: () => call<{ ok: boolean; url: string }>("POST", "/api/graph/consent"),
+  graphSignOut: () => call<{ ok: boolean; graph: GraphView }>("POST", "/api/graph/signout").then((r) => r.graph),
+  graphTest: () => call<{ ok: boolean; checks: GraphCheck[]; graph: GraphView }>("POST", "/api/graph/test").then((r) => ({ ...r, checks: asList(r.checks) })),
   ssoStatus: () => call<{ status: SsoStatus }>("GET", "/api/sso").then((r) => r.status),
   /** The status without opening Edge's settings page (the profile switch stays "unknown"): for the prefetch at start. */
   ssoStatusQuick: () => call<{ status: SsoStatus }>("GET", "/api/sso?quick=1").then((r) => r.status),

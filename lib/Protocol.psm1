@@ -2,11 +2,11 @@
 
 $ErrorActionPreference = 'Stop'
 
-$script:ActionTypes = @('read', 'glob', 'grep', 'find', 'refs', 'changes', 'web', 'sql', 'screenshot', 'write', 'edit', 'move', 'delete', 'run', 'test', 'runbook', 'remember', 'todo', 'dispute', 'done')
+$script:ActionTypes = @('read', 'glob', 'grep', 'find', 'refs', 'changes', 'web', 'retrieve', 'sql', 'screenshot', 'write', 'edit', 'move', 'delete', 'run', 'test', 'runbook', 'remember', 'todo', 'dispute', 'done')
 $script:PlainInfo = @('', 'text', 'txt', 'plaintext', 'plain', 'none')
 # Actions added after the label form (```read) was replaced: only as ACTION NAME, so an ordinary code
 # block labelled test or delete in a reply is never taken for one.
-$script:ActionLineOnly = @('refs', 'changes', 'move', 'delete', 'test')
+$script:ActionLineOnly = @('refs', 'changes', 'move', 'delete', 'test', 'retrieve')
 
 function Get-ActionBlocks {
     <#

@@ -4,7 +4,7 @@
 
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'AppPaths.psm1')   # Get-AppDataDir: the data folder (also under its old name until moved)
-foreach ($m in 'Log', 'Config', 'Cdp', 'Workspace', 'Executor', 'Prompts', 'Agent', 'Fetch', 'Runbook', 'Schedule', 'Review', 'AppWindow', 'PlanFile', 'Issues', 'Layout', 'Sso', 'Retention', 'Imports', 'Chain', 'Relink', 'EdgeCache', 'Hooks', 'ToolInstall', 'CheckPolicy', 'Packages', 'TestRunner', 'RunWindow', 'ProjectSetup', 'SharePointPage', 'SessionReport', 'TestRuns', 'SharePointLink', 'FileIntake', 'SqlServer', 'Progress', 'WorkStatus', 'DataProfile', 'RunbookFromChat', 'KitTheme', 'Download', 'PptxLayoutMatch', 'PptxRetheme', 'PptxDeck', 'SyncedFiles') { Import-Module (Join-Path $PSScriptRoot "$m.psm1") }
+foreach ($m in 'Log', 'Config', 'Cdp', 'Workspace', 'Executor', 'Prompts', 'Agent', 'Fetch', 'Runbook', 'Schedule', 'Review', 'AppWindow', 'PlanFile', 'Issues', 'Layout', 'Sso', 'Retention', 'Imports', 'Chain', 'Relink', 'EdgeCache', 'Hooks', 'ToolInstall', 'CheckPolicy', 'Packages', 'TestRunner', 'RunWindow', 'ProjectSetup', 'SharePointPage', 'SessionReport', 'TestRuns', 'SharePointLink', 'FileIntake', 'SqlServer', 'Progress', 'WorkStatus', 'DataProfile', 'RunbookFromChat', 'KitTheme', 'Download', 'PptxLayoutMatch', 'PptxRetheme', 'PptxDeck', 'SyncedFiles', 'GraphAuth', 'CopilotApi') { Import-Module (Join-Path $PSScriptRoot "$m.psm1") }
 
 $script:Mime = @{
     '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8'
@@ -400,6 +400,80 @@ function Invoke-ChatApi($Ctx, $State) {
     if ($b.thinkDeeper) { $task.responseMode = 'deep' }
     $entry = Submit-AgentTask $State $task 'user' $title
     return Send-Json $Ctx @{ ok = $true; queued = $entry.id }
+}
+
+function Get-GraphView($State) {
+    <# Settings > Copilot APIs: the sign-in status, what the app registration needs, and a device code
+       sign-in in progress (each look polls it once when its interval has passed). #>
+    $s = Get-GraphSettings $State.Config
+    if ($State.GraphDevice) {
+        try {
+            if ((Step-GraphDeviceCode $s $State.GraphDevice) -eq 'done') {
+                $State.GraphDevice = $null; $State.GraphNote = 'Signed in.'
+                Write-CCBLog info server 'Copilot APIs: signed in (device code)'
+                $State.Tasks.Enqueue(@{ kind = 'connect' })
+            }
+        } catch { $State.GraphDevice = $null; $State.GraphNote = "$($_.Exception.Message)" }
+    }
+    $d = $State.GraphDevice
+    @{
+        status = (Get-GraphStatus $s)
+        registration = (Get-GraphRegistrationInfo $s)
+        settings = @{ route = $s.route; retrieval = $s.retrieval; signInMethod = $s.signInMethod; timeZone = (Get-IanaTimeZone $s.timeZone) }
+        device = $(if ($d) { @{ userCode = $d.userCode; verificationUri = $d.verificationUri; expiresAt = ([datetime]$d.expiresAt).ToString('o') } } else { $null })
+        # Pending pages older than 10 minutes no longer count (the page stops asking).
+        browserPending = [bool]($State.GraphSignIn -and ((Get-Date) - [datetime]$State.GraphSignIn.started).TotalMinutes -lt 10)
+        consentPending = [bool]($State.GraphConsent -and ((Get-Date) - [datetime]$State.GraphConsent.started).TotalMinutes -lt 10)
+        note = "$($State.GraphNote)"
+    }
+}
+
+function Test-GraphConnection($State) {
+    <# Test connection: a token (refreshed), then one small call per API in use. Returns @{ name; ok; text } per check. #>
+    $s = Get-GraphSettings $State.Config
+    $token = $null
+    try { $token = Get-GraphAccessToken $s -ForceRefresh; $st = Get-GraphStatus $s; @{ name = 'Sign-in'; ok = $true; text = "Signed in as $($st.account)$(if (@($st.missing).Count) { "; not granted: $(@($st.missing) -join ', ')" })." } }
+    catch { @{ name = 'Sign-in'; ok = $false; text = "$($_.Exception.Message)" }; return }
+    if ($s.route -eq 'chat-api') {
+        # Starting a conversation sends no message and costs no Copilot turn.
+        try { $null = New-CopilotConversation $token; @{ name = 'Chat API'; ok = $true; text = 'A conversation could be started (licence and consent are in place).' } }
+        catch { @{ name = 'Chat API'; ok = $false; text = "$($_.Exception.Message)" } }
+    }
+    if ($s.retrieval -eq 'on') {
+        try { $hits = @(Invoke-CopilotRetrieval -Token $token -Request (ConvertTo-RetrievalRequest -Query 'What documents describe our organisation?' -Source sharepoint -Max 1)); @{ name = 'Retrieval API'; ok = $true; text = "A search answered ($($hits.Count) result)." } }
+        catch { @{ name = 'Retrieval API'; ok = $false; text = "$($_.Exception.Message)" } }
+    }
+}
+
+function Send-GraphCallback($Ctx, $State) {
+    <# GET /auth/graph: Microsoft's return from the browser sign-in. The state must match the sign-in
+       this server started (a page elsewhere cannot sign the person in to another app or account). #>
+    $query = $Ctx.Request.Url.Query
+    $c = $State.GraphConsent
+    if ($c -and (Get-QueryState $query) -eq $c.state) {
+        # The admin consent answer: nothing to exchange; the person signs in next.
+        $State.GraphConsent = $null
+        $r = Get-AuthCallbackResult $query $c.state
+        $State.GraphNote = $(if ($r.error) { $r.error } elseif ($r.adminConsent) { 'Admin consent granted for the organisation: sign in now.' } else { 'The admin consent answer said nothing about consent.' })
+        Write-CCBLog info server "Copilot APIs: admin consent $(if ($r.adminConsent) { 'granted' } else { 'not granted' })"
+        $Ctx.Response.Headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'"
+        return Send-Response $Ctx $(if ($r.error) { 400 } else { 200 }) 'text/html; charset=utf-8' ([Text.Encoding]::UTF8.GetBytes((Get-AuthCallbackPage $r)))
+    }
+    $p = $State.GraphSignIn
+    $r = Get-AuthCallbackResult $query $(if ($p) { $p.state } else { '' })
+    $account = ''
+    if ($r.code) {
+        $State.GraphSignIn = $null
+        try {
+            $cache = Complete-GraphAuthCode (Get-GraphSettings $State.Config) $r.code $p.verifier $p.redirect
+            $account = "$($cache.account)"; $State.GraphNote = 'Signed in.'
+            Write-CCBLog info server 'Copilot APIs: signed in (browser)'
+            $State.Tasks.Enqueue(@{ kind = 'connect' })
+        } catch { $r = @{ error = "$($_.Exception.Message)" } }
+    }
+    if ($r.error) { $State.GraphNote = $r.error; Write-CCBLog info server "Copilot APIs: sign-in not completed: $($r.error)" }
+    $Ctx.Response.Headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'"
+    Send-Response $Ctx $(if ($r.error) { 400 } else { 200 }) 'text/html; charset=utf-8' ([Text.Encoding]::UTF8.GetBytes((Get-AuthCallbackPage $r $account)))
 }
 
 function Invoke-ApiRequest($Ctx, $State) {
@@ -863,6 +937,52 @@ function Invoke-ApiRequest($Ctx, $State) {
             Write-CCBLog info server 'Chat history cleared' @{ project = $State.ProjectRoot }
             return Send-Json $Ctx @{ ok = $true }
         }
+        '^GET /api/graph$' { return Send-Json $Ctx @{ graph = (Get-GraphView $State) } }
+        '^POST /api/graph/signin$' {
+            if (-not (Test-PageOrigin $Ctx $State)) { return Send-Json $Ctx @{ error = 'Only the StreamHub page itself may do this.' } 403 }
+            $s = Get-GraphSettings $State.Config
+            if (-not (Test-GraphConfigured $s)) { throw 'Enter the Tenant ID and Client ID of the app registration first.' }
+            if (-not @(Get-GraphPermissionNames $s).Count) { throw 'Choose what to use first: set How StreamHub reaches Copilot to chat-api, or turn on Search work files.' }
+            $State.GraphNote = ''
+            if ($s.signInMethod -eq 'device-code') {
+                $State.GraphSignIn = $null
+                $State.GraphDevice = Start-GraphDeviceCode $s
+                Write-CCBLog info server 'Copilot APIs: device code sign-in started'
+                return Send-Json $Ctx @{ ok = $true; graph = (Get-GraphView $State) }
+            }
+            # Browser: the page opens the address; Microsoft returns to /auth/graph on this server.
+            $State.GraphDevice = $null
+            $pkce = New-GraphPkce
+            $redirect = Get-GraphRedirectUri ([int]$State.Config.port)
+            $State.GraphSignIn = @{ state = $pkce.state; verifier = $pkce.verifier; redirect = $redirect; started = (Get-Date) }
+            $prev = Read-GraphTokenCache
+            $hint = if (Test-GraphCacheFits $prev $s) { "$($prev.account)" } else { '' }
+            Write-CCBLog info server 'Copilot APIs: browser sign-in started'
+            return Send-Json $Ctx @{ ok = $true; url = (Get-GraphAuthorizeUrl $s $pkce $redirect -LoginHint $hint); graph = (Get-GraphView $State) }
+        }
+        '^POST /api/graph/consent$' {
+            # An admin grants consent for the organisation; the answer returns to /auth/graph.
+            if (-not (Test-PageOrigin $Ctx $State)) { return Send-Json $Ctx @{ error = 'Only the StreamHub page itself may do this.' } 403 }
+            $s = Get-GraphSettings $State.Config
+            if (-not (Test-GraphConfigured $s)) { throw 'Enter the Tenant ID and Client ID of the app registration first.' }
+            if (-not @(Get-GraphPermissionNames $s).Count) { throw 'Choose what to use first: set How StreamHub reaches Copilot to chat-api, or turn on Search work files.' }
+            $consentId = (New-GraphPkce).state   # not $state: names ignore case, and $State is the app state
+            $State.GraphConsent = @{ state = $consentId; started = (Get-Date) }
+            Write-CCBLog info server 'Copilot APIs: admin consent started'
+            return Send-Json $Ctx @{ ok = $true; url = (Get-GraphAdminConsentUrl $s (Get-GraphRedirectUri ([int]$State.Config.port)) $consentId) }
+        }
+        '^POST /api/graph/signout$' {
+            if (-not (Test-PageOrigin $Ctx $State)) { return Send-Json $Ctx @{ error = 'Only the StreamHub page itself may do this.' } 403 }
+            Clear-GraphTokenCache
+            $State.GraphSignIn = $null; $State.GraphDevice = $null; $State.GraphNote = 'Signed out: the tokens on this computer were deleted.'
+            Write-CCBLog info server 'Copilot APIs: signed out'
+            $State.Tasks.Enqueue(@{ kind = 'connect' })
+            return Send-Json $Ctx @{ ok = $true; graph = (Get-GraphView $State) }
+        }
+        '^POST /api/graph/test$' {
+            if (-not (Test-PageOrigin $Ctx $State)) { return Send-Json $Ctx @{ error = 'Only the StreamHub page itself may do this.' } 403 }
+            return Send-Json $Ctx @{ ok = $true; checks = @(Test-GraphConnection $State); graph = (Get-GraphView $State) }
+        }
         '^GET /api/settings$' { return Send-Json $Ctx @{ settings = @(Get-StreamHubSettings $State.AppRoot) } }
         '^POST /api/settings$' {
             if (-not (Test-PageOrigin $Ctx $State)) { return Send-Json $Ctx @{ error = 'Only the StreamHub page itself may do this.' } 403 }
@@ -874,6 +994,9 @@ function Invoke-ApiRequest($Ctx, $State) {
             $State.Config.port = $keep.port; $State.Config.cdpPort = $keep.cdpPort
             $State.SaveHistory = ($State.Config.chatHistory -ne $false -and "$($State.Config.chatHistory)" -ne 'off')
             Write-CCBLog info server "Setting $($b.key) = $(if ($null -eq $b.value) { '(default)' } else { $b.value })"
+            # The Copilot API settings: the next message starts a new chat on the route now in force, and
+            # the connection is checked again (Edge, or the sign-in to the Chat API).
+            if ("$($b.key)" -like 'copilotApi.*') { $State.NeedNewChat = $true; $State.Tasks.Enqueue(@{ kind = 'connect' }) }
             return Send-Json $Ctx @{ ok = $true; value = $value; settings = @(Get-StreamHubSettings $State.AppRoot) }
         }
         '^POST /api/logging$' {
@@ -1506,6 +1629,8 @@ function Start-StreamHubServer {
                         continue
                     }
                     Invoke-ApiRequest $ctx $State
+                } elseif ($ctx.Request.HttpMethod -eq 'GET' -and $ctx.Request.Url.AbsolutePath -eq '/auth/graph') {
+                    Send-GraphCallback $ctx $State   # the browser's return from the Copilot API sign-in
                 } else {
                     Send-StaticFile $ctx $uiDir $token
                 }

@@ -38,7 +38,7 @@ function Test-RoundProgress {
             # A delete leaves no changed path to check, but it is a change.
             if ($r.changedPath -or ($r.ok -and $action.type -eq 'delete')) { $progress = $true }
             if ((-not $r.ok -and $action.type -notin 'run', 'test') -or -not "$($r.output)".Trim()) { continue }
-            if ($action -and $action.type -notin 'read', 'glob', 'grep', 'find', 'refs', 'changes', 'run', 'test', 'web', 'sql') { continue }
+            if ($action -and $action.type -notin 'read', 'glob', 'grep', 'find', 'refs', 'changes', 'run', 'test', 'web', 'sql', 'retrieve') { continue }
             $observed = if ($r.ContainsKey('observation')) { "$($r.observation)" } else { "$($r.output)" }
             $key = "$($action.type)`n$($action.arg)`n$($action.body)`n$($observed.TrimEnd())"
             $hash = [Convert]::ToBase64String($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($key)))

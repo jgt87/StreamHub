@@ -4,7 +4,7 @@
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'AppPaths.psm1')   # Get-AppDataDir: the data folder (also under its old name until moved)
 $script:ProjectTaskKinds = @('chat', 'agent', 'fetch', 'runbook', 'chain', 'script', 'review', 'packages', 'undo', 'export', 'testrun-report', 'page-report', 'page-compare', 'data-profile', 'overview', 'share-package', 'theme', 'tidy-list', 'tidy', 'pptx-plan', 'pptx-ask', 'pptx-ask-element', 'pptx-apply', 'pptx-build', 'sandbox-fetch')
-foreach ($m in 'Log', 'Cdp', 'CopilotBridge', 'WorkStatus', 'Workspace', 'Protocol', 'Executor', 'Prompts', 'Fetch', 'Runbook', 'Schedule', 'Review', 'PlanFile', 'Lint', 'Issues', 'Imports', 'Guardrails', 'WebFetch', 'Retention', 'Chain', 'Layout', 'DataMirror', 'Config', 'ChatScope', 'TestRunner', 'Hooks', 'RepoMap', 'CheckPolicy', 'AutoFix', 'Office', 'SecretFiles', 'ShotDiff', 'UiKit', 'Contrast', 'DataImport', 'Download', 'Packages', 'FixCases', 'OneFile', 'ProjectSetup', 'ToolChecks', 'WebBuild', 'GuiTest', 'TaskNotes', 'SharePointPage', 'SessionReport', 'TestRuns', 'SharePointLink', 'FileIntake', 'DataQuery', 'PageExport', 'PptxLayoutMatch', 'PptxRetheme', 'PptxChoices', 'PptxDeck', 'PageReport', 'PageCompare', 'SqlServer', 'Handoff', 'LoopGuard', 'TaskGuidance', 'Progress', 'DataProfile', 'ProjectOverview', 'ProjectPackage', 'KitTheme', 'TidyUp', 'FileActions') { Import-Module (Join-Path $PSScriptRoot "$m.psm1") }
+foreach ($m in 'Log', 'Cdp', 'CopilotBridge', 'WorkStatus', 'Workspace', 'Protocol', 'Executor', 'Prompts', 'Fetch', 'Runbook', 'Schedule', 'Review', 'PlanFile', 'Lint', 'Issues', 'Imports', 'Guardrails', 'WebFetch', 'Retention', 'Chain', 'Layout', 'DataMirror', 'Config', 'ChatScope', 'TestRunner', 'Hooks', 'RepoMap', 'CheckPolicy', 'AutoFix', 'Office', 'SecretFiles', 'ShotDiff', 'UiKit', 'Contrast', 'DataImport', 'Download', 'Packages', 'FixCases', 'OneFile', 'ProjectSetup', 'ToolChecks', 'WebBuild', 'GuiTest', 'TaskNotes', 'SharePointPage', 'SessionReport', 'TestRuns', 'SharePointLink', 'FileIntake', 'DataQuery', 'PageExport', 'PptxLayoutMatch', 'PptxRetheme', 'PptxChoices', 'PptxDeck', 'PageReport', 'PageCompare', 'SqlServer', 'Handoff', 'LoopGuard', 'TaskGuidance', 'Progress', 'DataProfile', 'ProjectOverview', 'ProjectPackage', 'KitTheme', 'TidyUp', 'FileActions', 'SyncedFiles', 'GraphAuth', 'CopilotApi') { Import-Module (Join-Path $PSScriptRoot "$m.psm1") }
 
 function New-AgentState {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][string]$AppRoot)
@@ -311,6 +311,7 @@ function Start-CopilotConnect($State, [switch]$KeepDeadline) {
     <# The connect task (start, Check connection, retries): opens Copilot in Edge and returns at once
        when the person still has to sign in there. The idle worker then looks for the message box
        (Update-PendingSignIn), so the project is got ready and tasks without Copilot run meanwhile. #>
+    if (Test-ApiRoute $State) { Connect-CopilotApi $State; return }   # the Chat API: no Edge
     if ($script:PendingBridge) { return }
     if ($script:Bridge) {
         if (Test-BridgeOpen $script:Bridge) { return }
@@ -440,6 +441,120 @@ function Reset-Bridge($State) {
     $State.CopilotThemeApplied = $null   # the override ends with the connection
 }
 
+# --- The Copilot Chat API route (Settings > Copilot APIs; GraphAuth.psm1, CopilotApi.psm1) -----------
+# With copilotApi.route = chat-api, chats go to the Microsoft 365 Copilot Chat API instead of the page
+# in Edge: one API conversation per Copilot chat ($State.ApiConversationId), replies in the shape of
+# Send-CopilotPrompt. The web app and the MCP server use the same route and the same sign-in.
+
+function Test-ApiRoute($State) { (Get-GraphSettings $State.Config).route -eq 'chat-api' }
+
+function Get-ApiToken {
+    <# An access token for the Copilot APIs. Not signed in: the web app says where to sign in; a
+       program without a page (the MCP server) signs in itself, the way the settings say: the browser
+       (it waits up to 5 minutes for the return) or a device code (the error gives the code; the next
+       call goes on with the same code). #>
+    param($State, $Settings)
+    if ($null -eq $Settings) { $Settings = Get-GraphSettings $State.Config }
+    try { return Get-GraphAccessToken $Settings }
+    catch { if (-not $State.Headless -or -not (Test-GraphNotSignedIn $_)) { throw } }
+    if ($Settings.signInMethod -eq 'device-code') {
+        $p = $script:ApiDeviceSignIn
+        if (-not $p -or $p.clientId -ne $Settings.clientId -or $p.tenantId -ne $Settings.tenantId -or (Get-Date) -ge [datetime]$p.expiresAt) {
+            $p = Start-GraphDeviceCode $Settings; $script:ApiDeviceSignIn = $p
+        }
+        # Waits up to two polls, so a sign-in finished just before this call is found at once.
+        $end = (Get-Date).AddSeconds(2 * [int]$p.interval + 1)
+        do {
+            $r = try { Step-GraphDeviceCode $Settings $p } catch { $script:ApiDeviceSignIn = $null; throw }
+            if ($r -eq 'done') { $script:ApiDeviceSignIn = $null; Write-CCBLog info agent 'Signed in to the Copilot APIs (device code)'; return Get-GraphAccessToken $Settings }
+            Start-Sleep -Milliseconds 500
+        } while ((Get-Date) -lt $end -and -not $State.Cancel)
+        throw "Sign in to the Copilot APIs first: open $($p.verificationUri) and enter the code $($p.userCode) (valid until $(([datetime]$p.expiresAt).ToString('HH:mm'))). Then send the request again."
+    }
+    $port = Get-FreeLoopbackPort
+    $pkce = New-GraphPkce
+    $redirect = Get-GraphRedirectUri $port
+    Write-CCBLog info agent 'Copilot APIs: opening the Microsoft sign-in in the browser' @{ port = $port }
+    $prev = Read-GraphTokenCache
+    Start-Process (Get-GraphAuthorizeUrl $Settings $pkce $redirect -LoginHint $(if (Test-GraphCacheFits $prev $Settings) { "$($prev.account)" } else { '' }))
+    $cancel = { [bool]$State.Cancel }.GetNewClosure()
+    $back = Read-LoopbackAuthCode -Port $port -State $pkce.state -TimeoutSec 300 -CancelCheck $cancel
+    if ($back.error) { throw "$($back.error) Sign-in to the Copilot APIs: the browser opened Microsoft's sign-in page." }
+    $null = Complete-GraphAuthCode $Settings $back.code $pkce.verifier $redirect
+    Write-CCBLog info agent 'Signed in to the Copilot APIs (browser)'
+    Get-GraphAccessToken $Settings
+}
+
+function Connect-CopilotApi($State) {
+    <# The connect task on the Chat API route: no Edge; ready when a token can be had without asking. #>
+    $settings = Get-GraphSettings $State.Config
+    $State.Copilot = 'connecting'; $State.CopilotMessage = 'Checking the sign-in to the Copilot Chat API.'
+    try {
+        $null = Get-GraphAccessToken $settings
+        $State.Copilot = 'ready'; $State.CopilotMessage = ''; $State.ConnectFailures = 0; $State.NextConnectAttempt = $null
+        Write-CCBLog verbose agent 'Copilot Chat API: signed in'
+    } catch {
+        # Not signed in is not a failure to retry: nothing changes until the person signs in.
+        if (Test-GraphNotSignedIn $_) { $State.Copilot = 'error'; $State.CopilotMessage = "$($_.Exception.Message)"; $State.NextConnectAttempt = $null; return }
+        Set-ConnectFailure $State "$($_.Exception.Message)"; throw
+    }
+}
+
+function Get-ApiFileUrls {
+    <# The OneDrive / SharePoint addresses of files to attach on the API route (it takes no uploads),
+       and a note for each file without one. #>
+    param([string[]]$Files)
+    $urls = New-Object System.Collections.Generic.List[string]; $notes = New-Object System.Collections.Generic.List[string]
+    foreach ($f in @($Files | Where-Object { $_ })) {
+        $u = try { Get-SyncedWebUrl $f } catch { $null }
+        if ($u) { if (-not $urls.Contains($u)) { $urls.Add($u) } }
+        else { $notes.Add("$(Split-Path $f -Leaf) is not in a OneDrive or SharePoint folder synced to this computer, and the Copilot Chat API only reads files from there") }
+    }
+    @{ urls = $urls.ToArray(); notes = $notes.ToArray() }
+}
+
+function Send-ToCopilotApi {
+    <# One message on the Chat API route. A refused sign-in (401) gets one new token and one more try:
+       Microsoft did not take the message, so it cannot land twice. #>
+    param($State, [string]$Message, [string]$Agent, [string[]]$Files = @(), [switch]$OptionalFiles, [int]$TimeoutSec = 300, [int]$StallSec = 90, [scriptblock]$OnProgress, [scriptblock]$CancelCheck)
+    if ($Agent) { throw "$Agent is not available through the Copilot Chat API. To use it, set Settings > Copilot APIs > How StreamHub reaches Copilot to browser." }
+    $settings = Get-GraphSettings $State.Config
+    $att = Get-ApiFileUrls $Files
+    if ($att.notes.Count -and -not $OptionalFiles) { throw "Not sent: $($att.notes -join '; ')." }
+    foreach ($n in $att.notes) { Add-AgentEvent $State 'status' @{ text = "A file was not shown to Copilot: $n." } }
+    $body = New-CopilotChatBody $Message (Get-IanaTimeZone $settings.timeZone) $att.urls ($settings.webGrounding -ne 'off')
+    $send = {
+        param($token)
+        if (-not $State.ApiConversationId) { $State.ApiConversationId = New-CopilotConversation $token; Write-CCBLog verbose agent 'Copilot Chat API: new conversation' }
+        Send-CopilotApiChat -Token $token -ConversationId $State.ApiConversationId -Body $body -TimeoutSec $TimeoutSec -StallSec $StallSec -OnProgress $OnProgress -CancelCheck $CancelCheck
+    }
+    $r = Invoke-WithApiToken $State $settings $send
+    Write-CCBLog info agent 'Copilot Chat API reply' @{ chars = "$($r.Text)".Length; result = $r.Result; files = $att.urls.Count }
+    if ($r.Result -eq 'Disengaged') { $State.ApiConversationId = $null; $State.NeedNewChat = $true }
+    $r
+}
+
+function Invoke-WithApiToken {
+    <# Runs $Call with an access token. A 401 (an expired or revoked token, or a Conditional Access
+       claims challenge, which goes along with the new token request) gets one new token and one more
+       try: Microsoft took nothing in, so nothing can land twice. #>
+    param($State, $Settings, [Parameter(Mandatory)][scriptblock]$Call)
+    for ($try = 1; ; $try++) {
+        $token = Get-ApiToken $State $Settings
+        try { return (& $Call $token) }
+        catch {
+            $status = $_.Exception.Data['status']
+            if ($try -eq 1 -and ($status -eq 401 -or "$($_.Exception.Message)" -match '\(401\)')) {
+                $claims = "$($_.Exception.Data['claims'])"
+                Write-CCBLog info agent 'Copilot APIs: 401, getting a new token' @{ claimsChallenge = [bool]$claims }
+                $null = Get-GraphAccessToken $Settings -ForceRefresh -Claims $claims
+                continue
+            }
+            throw
+        }
+    }
+}
+
 function Resolve-PendingChat {
     <# A chat Copilot was left running in ($State.PendingChat): reads its answer into the transcript
        once Copilot is done. Still at work: from Read the answer (-FromButton) it says so; before
@@ -479,13 +594,15 @@ function Resolve-PendingChat {
 function Send-ToCopilot {
     param($State, [string]$Message, [string]$Agent = '', [switch]$Long, [string[]]$Files = @(), [switch]$OptionalFiles)   # -Agent mentions Researcher/Analyst; -Long: agent runs take minutes; -Files are attached (-OptionalFiles: left out when they cannot be)
     if ($State.PendingChat) { Resolve-PendingChat $State }   # a chat left running: its answer first, or refuse while Copilot works
-    $bridge = Get-Bridge $State
-    Update-CopilotTheme $State   # a theme chosen while a task ran
-    if ($State.ResponseMode -in 'auto', 'quick', 'deep' -or "$($State.ResponseMode)" -like 'pick:*') {
+    # The Chat API route (Settings > Copilot APIs): no page, so no response picker, Work IQ switch or theme.
+    $api = Test-ApiRoute $State
+    $bridge = if ($api) { $null } else { Get-Bridge $State }
+    if (-not $api) { Update-CopilotTheme $State }   # a theme chosen while a task ran
+    if (-not $api -and ($State.ResponseMode -in 'auto', 'quick', 'deep' -or "$($State.ResponseMode)" -like 'pick:*')) {
         try { $State.ResponseModeActual = Set-CopilotResponseMode $bridge $State.ResponseMode } catch { Write-CCBLogError agent 'Response mode' $_ }
     }
     $State.MessagesSent = [int]$State.MessagesSent + 1
-    if ($State.WorkIq -eq 'on' -or $State.WorkIq -eq 'off') {
+    if (-not $api -and ($State.WorkIq -eq 'on' -or $State.WorkIq -eq 'off')) {
         $State.WorkIqActual = Set-CopilotWorkIq $bridge ($State.WorkIq -eq 'on')
         if ($State.WorkIqActual -eq 'unavailable' -and -not $State.WorkIqWarned) {
             $State.WorkIqWarned = $true
@@ -515,7 +632,9 @@ function Send-ToCopilot {
         }
         Set-WorkWait $State $(if ([int]$State.Config.agentTimeoutSec -gt 0) { [int]$State.Config.agentTimeoutSec } else { 1800 }) $stall
         $r = $null
-        try {
+        if ($api) {
+            $r = Send-ToCopilotApi $State $Message -Agent $Agent -Files $Files -OptionalFiles:$OptionalFiles -TimeoutSec $timeout -StallSec $stall -OnProgress $progress -CancelCheck $cancel
+        } else { try {
             $r = Send-CopilotPrompt $bridge $Message -TimeoutSec $timeout -MaxTimeoutSec $(if ([int]$State.Config.agentTimeoutSec -gt 0) { [int]$State.Config.agentTimeoutSec } else { 1800 }) -OnProgress $progress -CancelCheck $cancel -StallSec $stall -Agent $Agent -Files $Files -OptionalFiles:$OptionalFiles -OnStatus $status
         } catch {
             if (-not (Test-ConnectionLost $_) -or $State.ChatStarted) { throw }
@@ -526,8 +645,9 @@ function Send-ToCopilot {
             Start-NewChat $State
             $bridge = Get-Bridge $State
             $r = Send-CopilotPrompt $bridge $Message -TimeoutSec $timeout -MaxTimeoutSec $(if ([int]$State.Config.agentTimeoutSec -gt 0) { [int]$State.Config.agentTimeoutSec } else { 1800 }) -OnProgress $progress -CancelCheck $cancel -StallSec $stall -Agent $Agent -Files $Files -OptionalFiles:$OptionalFiles -OnStatus $status
-        }
+        } }
     } catch {
+        if ($api) { throw }   # the API route keeps no tab or connection to reset
         # Copilot was still at work at the time cap and was left running (CopilotBridge): keep its
         # chat so the answer can be read later; the next message goes to a new chat.
         if ($bridge -and $bridge.PSObject.Properties['PendingChat'] -and $bridge.PendingChat) {
@@ -3635,7 +3755,9 @@ function Start-NewChat($State, [switch]$Force) {
 }
 
 function Start-NewChatCore($State) {
-    try { New-CopilotChat (Get-Bridge $State) }
+    # The Chat API route: the next message opens a new API conversation; no page to change.
+    if (Test-ApiRoute $State) { $State.ApiConversationId = $null }
+    else { try { New-CopilotChat (Get-Bridge $State) }
     catch {
         if ("$($_.Exception.Message)" -match 'the page shows a sign-in page') {
             # The organisation asks to sign in again (for example multi-factor authentication).
@@ -3658,7 +3780,7 @@ function Start-NewChatCore($State) {
         Write-CCBLog info agent 'Connection lost while starting a new chat; reconnecting' @{ error = $_.Exception.Message }
         Reset-Bridge $State
         New-CopilotChat (Get-Bridge $State)
-    }
+    } }
     $State.ChatStarted = $false
     $State.ChatKind = $null
     $State.SentParts = New-Object 'System.Collections.Generic.HashSet[string]'
@@ -3787,7 +3909,10 @@ function Get-ProjectContext($State) {
     $tailwind = try { Test-TailwindProject $State.ProjectRoot } catch { $false }
     # A SharePoint HTML page is one file whatever else was chosen: SharePoint shows only that file.
     $build = if ($setup.answers -is [hashtable] -and "$($setup.answers['audience'])" -eq 'sharepoint') { 'single' } else { "$($setup.build)" }
-    @{ Location = $location; Full = $full; Traits = $traits; Paths = $paths; Build = $build; Live = [bool]$setup.liveSource; Tailwind = $tailwind; Root = $State.ProjectRoot; Databases = [bool]$dbText; Answers = $(if ($setup.answers -is [hashtable]) { $setup.answers } else { @{} }) }
+    # Searching work files (Retrieval API): only when it is on and the app registration is set up.
+    $gs = Get-GraphSettings $State.Config
+    $retrieval = ($gs.retrieval -eq 'on') -and (Test-GraphConfigured $gs)
+    @{ Location = $location; Full = $full; Traits = $traits; Paths = $paths; Build = $build; Live = [bool]$setup.liveSource; Tailwind = $tailwind; Root = $State.ProjectRoot; Databases = [bool]$dbText; Retrieval = $retrieval; Answers = $(if ($setup.answers -is [hashtable]) { $setup.answers } else { @{} }) }
 }
 
 function Format-ActionResults {
@@ -4002,6 +4127,33 @@ function Complete-FileAction($State, $Action, $Checkpoint) {
     @{ ok = $true; summary = "moved $(@($r.newPaths).Count) file(s)"; output = $out; changed = $true; path = @(@($r.newPaths) + @($r.relinked | ForEach-Object { $_.path }) | Select-Object -Unique) }
 }
 
+function Invoke-RetrieveAction {
+    <# ACTION retrieve [sharepoint|onedrive|connectors]: text extracts from the person's work files
+       through the Retrieval API (setting copilotApi.retrieval), with their own access. Read-only, and
+       the question goes only to the person's own tenant, so no approval is asked. A line
+       "filter: KQL" in the block scopes the search. #>
+    param($State, $Action, $Evt)
+    $settings = Get-GraphSettings $State.Config
+    $lines = @("$($Action.body)".Replace("`r", '').Split("`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $filter = (@($lines | Where-Object { $_ -match '^(?i)filter:' } | ForEach-Object { ($_ -replace '^(?i)filter:\s*', '') }) | Select-Object -First 1)
+    $query = (@($lines | Where-Object { $_ -notmatch '^(?i)filter:' }) -join ' ')
+    $source = "$($Action.arg)".Trim().Split(' ')[0]
+    $Evt.target = "$(if ($source) { "$source`: " })$query"
+    if ($settings.retrieval -ne 'on') { Add-AgentEvent $State 'action' (Join-Hash $Evt @{ status = 'failed'; error = 'retrieval is off' }); return @{ ok = $false; summary = 'retrieve is off'; output = 'error: searching work files is turned off in the settings. Use what you can read yourself, or ask the user.' } }
+    try { $req = ConvertTo-RetrievalRequest -Query $query -Source $source -Filter $filter -Max 10 }
+    catch { Add-AgentEvent $State 'action' (Join-Hash $Evt @{ status = 'failed'; error = $_.Exception.Message }); return @{ ok = $false; summary = 'retrieve refused'; output = "error: $($_.Exception.Message)" } }
+    Add-AgentEvent $State 'action' $Evt
+    $prevAct = Enter-Activity $State 'page' 'Searching work files'
+    try {
+        $hits = @(Invoke-WithApiToken $State $settings { param($token) Invoke-CopilotRetrieval -Token $token -Request $req })
+    } catch {
+        Write-CCBLogError agent 'retrieve' $_
+        return @{ ok = $false; summary = 'retrieve failed'; output = "error: $($_.Exception.Message)" }
+    } finally { Exit-Activity $State $prevAct }
+    Write-CCBLog info agent 'Retrieval' @{ source = $req.dataSource; hits = $hits.Count; filter = [bool]$filter }
+    @{ ok = $true; summary = "retrieve: $($hits.Count) result(s)"; output = (Format-RetrievalResult $hits $req) }
+}
+
 function Invoke-AgentActionCore {
     <# Executes one action. Returns @{ ok; summary; output } where output goes back to Copilot. #>
     param($State, $Action, [string]$Id, $Checkpoint, [int]$Uncertain)
@@ -4163,6 +4315,7 @@ function Invoke-AgentActionCore {
             return @{ ok = $true; summary = "found $name"; output = (Find-SymbolDefinition $root $name) }
         }
         { $_ -in 'refs', 'changes', 'test' } { return (Invoke-LookAction $State $Action $Id $Checkpoint $evt) }
+        'retrieve' { return (Invoke-RetrieveAction $State $Action $evt) }
         'web' {
             # Reads public web pages for Copilot. Sites named in the request are read at once;
             # others need a person's approval (setting webRead), so no project data can leave
@@ -5884,7 +6037,7 @@ function Invoke-AgentTurn {
                 $r = Send-ToCopilot $State $message -Files @(@($turn.attach) + @($fileAttach)) -OptionalFiles
             }
             $State.PendingGuidance.Clear()
-            if (@($turn.attach).Count -or $fileAttach.Count) {
+            if ((@($turn.attach).Count -or $fileAttach.Count) -and -not (Test-ApiRoute $State)) {   # the API route says so itself (Send-ToCopilotApi)
                 foreach ($why in @((Get-Bridge $State).AttachErrors)) { Add-AgentEvent $State 'status' @{ text = "A file was not shown to Copilot: $why" } }
             }
             $turn.attach = @(); $fileAttach = @()
@@ -6575,7 +6728,10 @@ function Start-AgentWorker {
                     }
                 }
                 'undo' { Invoke-UndoTask $State "$($task.upTo)" }
-                'response-options' { Update-ResponseOptions $State (Get-Bridge $State) -Report }
+                'response-options' {
+                    if (Test-ApiRoute $State) { Add-AgentEvent $State 'status' @{ text = 'The Copilot Chat API has no response picker: response options are read only on the browser route (Settings > Copilot APIs).' } }
+                    else { Update-ResponseOptions $State (Get-Bridge $State) -Report }
+                }
                 'read-answer' { Resolve-PendingChat $State -WaitSec 60 -FromButton }
             }
         } catch {

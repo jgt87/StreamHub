@@ -323,6 +323,8 @@ function Get-PromptModules {
     # Online information: how to use web sources, and the web action for the exact text of a page.
     if ($Text -match $script:WebLookupPattern -or @(Get-NamedSites $Text).Count) { $ids.Add('rules:websources'); $ids.Add('actions:web') }
     if (@(Get-M365Links $Text).Count) { $ids.Add('rules:m365links') }
+    # Searching work files through the Retrieval API (setting copilotApi.retrieval, signed-in app registration).
+    if ($Context -and $Context.Retrieval) { $ids.Add('actions:retrieve') }
     $ids.ToArray()
 }
 
@@ -506,6 +508,7 @@ function Get-PromptPart {
         '^actions:project$' { return Read-PromptPart $AppRoot 'actions-project.md' }
         '^actions:web$' { return Read-PromptPart $AppRoot 'actions-web.md' }
         '^actions:sql$' { return Read-PromptPart $AppRoot 'actions-sql.md' }
+        '^actions:retrieve$' { return Read-PromptPart $AppRoot 'actions-retrieve.md' }
         '^m365$'      { return Read-PromptPart $AppRoot 'm365.md' }
         '^save$'      { return Read-PromptPart $AppRoot 'save.md' }
         '^fetch$'     { return Read-PromptPart $AppRoot 'fetch.md' }

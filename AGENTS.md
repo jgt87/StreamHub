@@ -28,6 +28,7 @@ Short index; each module's functions, settings, files and tests are in `docs/arc
 | `lib/Packages.psm1` | npm packages missing, install on request |
 | `lib/Sso.psm1`, `lib/EdgeCache.psm1`, `lib/AppWindow.psm1` | Edge profile sign-in, cache clearing, where the app opens |
 | `lib/SyncedFiles.psm1` | Web address of a file in a OneDrive / SharePoint folder synced to this PC |
+| `lib/GraphAuth.psm1`, `lib/CopilotApi.psm1` | Entra ID app registration sign-in (PKCE, device code, DPAPI tokens) and the Microsoft 365 Copilot Chat and Retrieval APIs (Settings > Copilot APIs) |
 | `lib/Guardrails.psm1`, `lib/CheckPolicy.psm1`, `lib/AutoFix.psm1` | Checks on what a change adds, finding levels and disputes, mechanical fixes and rollback |
 | `lib/Lint.psm1`, `lib/Health.psm1`, `lib/Issues.psm1`, `lib/FixCases.psm1` | File checks per type, code health, issue index and fix cycle |
 | `lib/WebFetch.psm1` | `ACTION web`: public pages only, approvals per site, saving web data |

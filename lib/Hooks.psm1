@@ -51,7 +51,7 @@ $script:ActionGroups = @{
     'read' = @('read', 'glob', 'grep', 'find', 'refs', 'changes')
     'file-change' = @('write', 'edit', 'move', 'delete')
     'command' = @('run', 'test')
-    'network' = @('web', 'download')
+    'network' = @('web', 'download', 'retrieve')
     'automation' = @('runbook', 'fetch', 'chain', 'script')
 }
 

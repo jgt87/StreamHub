@@ -599,12 +599,15 @@ describe("kit.css pointer rules", () => {
     expect(hovers.length).toBeGreaterThan(0);
     expect(hovers.filter((m) => !/pointer:\s*fine/.test(m))).toEqual([]);
   });
-  it("gives small controls a 44px reach on touch screens through an invisible ::after", () => {
-    const coarse = css.slice(css.indexOf("@media (pointer: coarse)"));
-    expect(coarse.length).toBeLessThan(css.length);
-    for (const part of [".kit-btn:not([aria-busy=\"true\"])", ".kit-segmented button", ".kit-tab", ".kit-calendar__day", ".kit-tip"]) expect(coarse).toContain(part);
-    expect(coarse).toMatch(/width: max\(100%, 44px\); height: max\(100%, 44px\)/);
-    expect(coarse).toMatch(/font-size: max\(16px, 1em\)/);
+  // What is drawn is what is tapped (operator, 28 Nov 2026; CommonShared v0.3.18): no invisible tap area
+  // on touch screens, only 16px field text so the phone does not zoom in.
+  it("keeps touch targets as drawn: no invisible ::after reach, 16px field text on touch screens", () => {
+    const start = css.indexOf("@media (pointer: coarse)");
+    expect(start).toBeGreaterThan(-1);
+    const coarse = css.slice(start, css.indexOf("\n}", start) + 2);
+    expect(coarse).toMatch(/\.kit-input, \.kit-select, \.kit-textarea, \.kit-tags__input \{ font-size: max\(16px, 1em\); \}/);
+    expect(coarse).not.toContain("::after");
+    expect(css).not.toMatch(/max\(100%, 44px\)/);
   });
   // The shared typography and motion details (19 Nov 2026).
   it("puts link underlines 0.2em below the text and keeps sup and sub out of the line height", () => {

@@ -1,3 +1,63 @@
+# Microsoft 365 Copilot APIs through an Entra ID app registration (agreed 2026-12-01: 1b, 2a, 3a, 4b; D-013)
+
+Built 2026-12-01, not committed. Added on request: admin consent, Conditional Access claims challenges,
+login_hint reuse. Open: live test on a tenant (operator, agreed 1a). The two gate failures from before
+this work are fixed (2a): kit-history.json updated after 5830a2c, and `kit-ui.test.ts` now pins the
+drawn touch targets of c8bc5a7 instead of the removed ::after reach.
+
+Source: operator request "add support for the Copilot APIs; connect to an Entra ID app registration;
+all its requirements and input fields in the settings". Facts from learn.microsoft.com (2026-12-01):
+- Chat API: PREVIEW, beta only ("not supported in production"). `POST /beta/copilot/conversations`
+  (create; body shape still to check), then `POST /beta/copilot/conversations/{id}/chat` or
+  `.../chatOverStream` (text/event-stream). Body: message.text, locationHint.timeZone (required),
+  additionalContext[], contextualResources.files[].uri (OneDrive/SharePoint), webContext.isWebEnabled.
+  Text replies only; no agents, no files out; long tasks may hit gateway timeouts.
+- Retrieval API: `POST /v1.0/copilot/retrieval` (queryString <= 1500 chars, dataSource sharePoint |
+  oneDriveBusiness | externalItem, KQL filter, <= 25 hits); 200 requests per user per hour.
+- Delegated permissions only (no app-only, no personal accounts). Chat needs ALL of: Sites.Read.All,
+  Mail.Read, People.Read.All, OnlineMeetingTranscript.Read.All, Chat.Read, ChannelMessage.Read.All,
+  ExternalItem.Read.All. Retrieval: Files.Read.All, Sites.Read.All (+ ExternalItem.Read.All).
+  Several need admin consent in most tenants.
+- Each user needs a Microsoft 365 Copilot add-on licence (Chat API: no other option).
+
+## Design (to agree)
+- Sign-in: authorization code + PKCE, public client, no client secret. Redirect
+  `http://localhost/auth/graph` on the "Mobile and desktop applications" platform (Entra accepts any
+  port on loopback, so the moving web app port keeps working). The sign-in page opens in StreamHub's
+  Edge profile (single sign-on). Fallback: device code, when the tenant allows it.
+- Token cache: refresh token sealed with DPAPI (CurrentUser) in `%LOCALAPPDATA%\StreamHub\graph\`;
+  never in config, logs or OneDrive. Sign out deletes it.
+- Settings > Copilot APIs (new group, own section like Sign-in): Tenant ID (GUID or domain), Client ID
+  (GUID), sign-in method (browser | device-code), route (browser | chat-api), time zone (default:
+  Windows), web grounding (on | off); shown read-only to copy into the app registration: redirect URI,
+  platform, the scope list, "Allow public client flows" for device code. Buttons: Sign in, Sign out,
+  Test connection (who is signed in, which scopes were granted, licence check by one small call).
+  New setting types `text` (with a pattern) and `info-copy`.
+- Route `chat-api`: `Send-ToCopilot` (Agent.psm1) calls a new `Send-CopilotApiPrompt` that returns the
+  same reply object as `Send-CopilotPrompt` (Text, Source = 'api', no Throttling/Metering). New chat =
+  new conversation id. Attached files go as their web address (`lib/SyncedFiles.psm1`); a file
+  without one is refused with a reason. Researcher/Analyst, Work IQ and response mode are not offered
+  on this route (the UI says why). The browser route stays the default and is unchanged.
+- Retrieval: later step, as an action Copilot can ask for (read-only); not in the first release.
+- Human in the loop: both APIs are read-only; no new auto-approve path.
+
+## Steps
+(As built: Retrieval is in this release (1b) as ACTION retrieve; no `info-copy` setting type, the
+registration values are shown by the section itself; a file without a synced address is left out
+with a note, as on the browser route.)
+- [x] `lib/GraphAuth.psm1`: PKCE, auth URL, code exchange, refresh, DPAPI cache, device code, admin
+      consent, claims challenge. Tested with fake token answers; no real tenant in tests.
+- [x] `lib/CopilotApi.psm1`: create conversation, chat, chatOverStream (HttpWebRequest, SSE parser),
+      error mapping (401/403/429/504), Retrieval API. Synthetic events in Microsoft's documented shape.
+- [x] Config: setting group, type `text`, validation (GUID, tenant domain, IANA zone).
+- [x] Server: `/auth/graph` callback (state check), `/api/graph`, `/api/graph/signin|signout|test|consent`.
+- [x] Agent: route switch in `Send-ToCopilot`, new chat, connect, ACTION retrieve; MCP tools unchanged (D-009).
+- [x] UI: Settings > Copilot APIs section with the fields, copy buttons, status and the buttons.
+- [x] Docs: `docs/architecture.md` rows, AGENTS.md index row, README section, CHANGELOG, D-013.
+- [x] Gate: run-tests 2005 passed / 0 failed, tsc -b, lint 0 errors, vitest 488/488, build,
+      check:design, smoke, 0x08 check.
+- [ ] (open) Live test on a tenant with an app registration and a Copilot licence: needs the operator.
+
 # Microsoft 365 items from ObsidiNote (2026-11-17)
 
 Source: a read-only survey of ObsidiNote; the operator asked for all five ("do all 5").

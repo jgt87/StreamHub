@@ -1,9 +1,10 @@
-import { AppWindow, Bot, Cpu, Lock, LogIn, Monitor, Moon, Palette, RotateCcw, ShieldCheck, Settings2, SquareTerminal, Sun, Timer, X } from "lucide-react";
+import { AppWindow, Bot, Cloud, Cpu, Lock, LogIn, Monitor, Moon, Palette, RotateCcw, ShieldCheck, Settings2, SquareTerminal, Sun, Timer, X } from "lucide-react";
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from "@/lib/theme";
 import { type CardView, getCardView, setCardView } from "@/lib/card-view";
 import { readStored, writeStored } from "@/lib/stored";
 import { currentSection, FIRST_SECTION, settingGroups, settingSections } from "@/lib/settings-sections";
 import { ModalBackdrop } from "./modal-backdrop";
+import { GraphSection } from "./graph-section";
 import { SsoSection } from "./sso-section";
 import { ToolsSection } from "./tools-section";
 import { actionClass, fieldClass, Segmented, SettingLine, SettingsGroup } from "./settings-ui";
@@ -27,6 +28,7 @@ function asDraft(v: Setting["value"]): string {
 
 function defaultText(s: Setting): string {
   if (s.type === "commands" || s.type === "list") return Array.isArray(s.default) && s.default.length ? s.default.join(", ") : "none";
+  if (s.type === "text" && !s.default) return "empty";
   return asDraft(s.default);
 }
 
@@ -39,6 +41,7 @@ const OPTION_LABELS: Record<string, string> = {
   leave: "As set in Copilot",
   quick: "Quick response",
   deep: "Think deeper",
+  "chat-api": "Chat API",
 };
 
 export function optionLabel(o: string): string {
@@ -70,6 +73,22 @@ function SettingControl({ s, draft, setDraft, save }: { s: Setting; draft: strin
           </option>
         ))}
       </select>
+    );
+  }
+  if (kind === "text") {
+    // One line (an id, a domain, a time zone): saved when leaving the box; empty = the default.
+    return (
+      <input
+        aria-label={s.label}
+        className={cn(fieldClass, "font-mono text-xs")}
+        onBlur={() => draft.trim() !== String(s.value ?? "") && save(draft.trim() === "" ? null : draft.trim())}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        placeholder={s.placeholder}
+        spellCheck={false}
+        type="text"
+        value={draft}
+      />
     );
   }
   return (
@@ -479,6 +498,7 @@ function GroupExtras({ group }: { group: string }) {
       </>
     );
   if (group === "Copilot") return <ResponseOptionsRow />;
+  if (group === "Copilot APIs") return <GraphSection />;
   return null;
 }
 
@@ -524,6 +544,7 @@ const SECTION_ICONS: Record<string, typeof Monitor> = {
   "This computer": Cpu,
   "Sign-in": LogIn,
   Copilot: Bot,
+  "Copilot APIs": Cloud,
   Timing: Timer,
   "Changes and commands": SquareTerminal,
   "Checks and issues": ShieldCheck,

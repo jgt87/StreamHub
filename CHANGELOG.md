@@ -6,6 +6,9 @@ All notable changes to StreamHub are listed here, newest first.
 
 ### Added
 
+- Settings > Copilot APIs: connect StreamHub to an Entra ID app registration and use the Microsoft 365 Copilot APIs. Enter the Tenant ID and Client ID; the section shows what the registration needs (platform, redirect URI `http://localhost/auth/graph`, public client flows, the delegated permissions, admin consent, licence) with copy buttons. Sign in with the browser (OAuth 2.0 authorization code with PKCE) or with a device code; an admin can grant consent for the organisation from the same place. No client secret is used. The tokens stay on this computer, sealed for your Windows account, and are renewed by themselves, also after a Conditional Access claims challenge. Test connection checks the sign-in and each API in use.
+- Chat API route (preview): with How StreamHub reaches Copilot set to chat-api, messages go to the Microsoft 365 Copilot Chat API instead of Copilot in Edge, for the web app and the MCP server. A new chat is a new conversation; attached files go as their OneDrive or SharePoint address; web search can be turned off. Researcher, Analyst, Work IQ and the response picker stay on the browser route. The MCP server without the web app signs in by itself, in the browser or with a device code.
+- Search work files (Retrieval API): when it is on, Copilot can ask for text extracts from SharePoint, OneDrive or Copilot connectors (`ACTION retrieve`), read with your own access. Works with both routes.
 - UI kit (revision 18): a share in a table cell, `kit-share` with its bar and the number beside it, shown in the examples table. A bar without a value now fills to the percentage shown in its cell, the cell next to it or its row, and a value written as a fraction (0.42 next to 42%) fills to that percentage. Bars also fill again when a row's text changes.
 - UI kit (revision 19), now kept in the shared kit master that projects sync from: check and radio rows and submenus in menus, a menubar, a navigation menu of link panels, a preview card on links, a meter, progress with no known end, a select-all checkbox group, a toolbar with one tab stop, tabs with manual activation, F6 into the newest toast, a context menu by a long touch press, and closed sections that the browser's find opens. The pages' kit hooks for these load `kit.js`.
 
@@ -16,6 +19,7 @@ All notable changes to StreamHub are listed here, newest first.
 ### Fixed
 
 - UI kit rules: the canvas note on bar ends (`roundRect` with `[r, r, 0, 0]`) now sits with chart bars, which are flat at the axis, instead of with track bars, which are round at both ends.
+- File checks: two PowerShell functions with a scope prefix (`function global:A`, `function global:B`) are no longer reported as the same function defined twice.
 
 ## [v0.1.172] - 2026-11-25
 

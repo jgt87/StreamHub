@@ -73,6 +73,15 @@
     "chatEvents": 1500,
     "note": "How much of what StreamHub generates per project is kept (Settings > Retention); 0 = no limit."
   },
+  "copilotApi": {
+    "route": "browser",
+    "retrieval": "off",
+    "tenantId": "",
+    "clientId": "",
+    "signInMethod": "browser",
+    "timeZone": "",
+    "webGrounding": "on"
+  },
   "copilotTheme": true,
   "uiKit": true,
   "uiKitColors": "blue",

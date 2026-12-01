@@ -581,7 +581,8 @@ function Test-Duplicates([string]$Text, [string]$Path) {
        added again instead of replaced. #>
     if ($Path -notmatch $script:ProgramExt) { return }
     $re = switch -Regex ($Path) {
-        '(?i)\.ps[md]?1$' { '(?im)^\s*function\s+([\w-]+)' }
+        # A scope prefix (function global:Name, script:, local:, private:) is not part of the name.
+        '(?i)\.ps[md]?1$' { '(?im)^\s*function\s+(?:(?:global|script|local|private):)?([\w-]+)' }
         '(?i)\.pyw?$' { '(?m)^(?:async\s+)?def\s+(\w+)' }   # top level only: methods of different classes may share names
         '(?i)\.(js|mjs|cjs|jsx|ts|mts|cts|tsx)$' { '(?m)^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([\w$]+)' }
         default { $null }
