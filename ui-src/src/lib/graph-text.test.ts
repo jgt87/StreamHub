@@ -61,5 +61,7 @@ describe("registrationRows and the device code", () => {
     expect(graphWaiting(view({}, { device: d }))).toBe(true);
     expect(graphWaiting(view({ signedIn: true }, { device: d }))).toBe(false);
     expect(checkText({ name: "Chat API", ok: false, text: "403" })).toBe("Chat API: failed. 403");
+    // A sign-in without every permission never reads "works".
+    expect(checkText({ name: "Sign-in", ok: false, state: "incomplete", text: "missing: Mail.Read" })).toBe("Sign-in: incomplete. missing: Mail.Read");
   });
 });

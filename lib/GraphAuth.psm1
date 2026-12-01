@@ -375,6 +375,18 @@ function Get-GraphStatus {
     }
 }
 
+function Get-GraphSignInCheck {
+    <# The Sign-in line of Test connection, from Get-GraphStatus: works only when every permission the
+       settings need was granted; a sign-in without some of them is incomplete (not "works"), with
+       the names and what to do. @{ name; ok; state (works | incomplete); text } #>
+    param([Parameter(Mandatory)]$Status)
+    $missing = @($Status.missing | Where-Object { $_ })
+    if ($missing.Count) {
+        return @{ name = 'Sign-in'; ok = $false; state = 'incomplete'; text = "Signed in as $($Status.account), but these permissions are missing: $($missing -join ', '). Ask an admin to grant consent (Grant admin consent below), then sign in again." }
+    }
+    @{ name = 'Sign-in'; ok = $true; state = 'works'; text = "Signed in as $($Status.account)." }
+}
+
 function Read-LoopbackAuthCode {
     <# For a program without the web app (the MCP server): listens once on http://localhost:PORT/auth/graph/
        for the browser's return and answers it with a short page. Returns @{ code } or @{ error }. #>
@@ -436,4 +448,4 @@ function Get-FreeLoopbackPort {
     $l.Start(); try { ([Net.IPEndPoint]$l.LocalEndpoint).Port } finally { $l.Stop() }
 }
 
-Export-ModuleMember -Function Get-GraphAdminConsentUrl, Get-ClaimsChallenge, Get-QueryState, Get-GraphSettings, Test-GraphTenantId, Test-GraphClientId, Test-GraphConfigured, Test-GraphWanted, Get-GraphPermissionNames, Get-GraphScopeString, Get-GraphRedirectUri, Get-GraphRegistrationInfo, ConvertTo-Base64Url, ConvertFrom-Base64Url, New-GraphPkce, Get-GraphAuthorizeUrl, Read-JwtClaims, Get-GraphErrorText, Invoke-GraphHttp, Invoke-GraphTokenRequest, Get-GraphTokenFile, Save-GraphTokenCache, Read-GraphTokenCache, Clear-GraphTokenCache, ConvertTo-GraphTokenCache, Test-GraphCacheFits, Get-GraphMissingScopes, Complete-GraphAuthCode, Start-GraphDeviceCode, Step-GraphDeviceCode, Get-GraphAccessToken, Test-GraphNotSignedIn, Get-GraphStatus, Read-LoopbackAuthCode, Get-AuthCallbackResult, Get-AuthCallbackPage, Get-FreeLoopbackPort
+Export-ModuleMember -Function Get-GraphSignInCheck, Get-GraphAdminConsentUrl, Get-ClaimsChallenge, Get-QueryState, Get-GraphSettings, Test-GraphTenantId, Test-GraphClientId, Test-GraphConfigured, Test-GraphWanted, Get-GraphPermissionNames, Get-GraphScopeString, Get-GraphRedirectUri, Get-GraphRegistrationInfo, ConvertTo-Base64Url, ConvertFrom-Base64Url, New-GraphPkce, Get-GraphAuthorizeUrl, Read-JwtClaims, Get-GraphErrorText, Invoke-GraphHttp, Invoke-GraphTokenRequest, Get-GraphTokenFile, Save-GraphTokenCache, Read-GraphTokenCache, Clear-GraphTokenCache, ConvertTo-GraphTokenCache, Test-GraphCacheFits, Get-GraphMissingScopes, Complete-GraphAuthCode, Start-GraphDeviceCode, Step-GraphDeviceCode, Get-GraphAccessToken, Test-GraphNotSignedIn, Get-GraphStatus, Read-LoopbackAuthCode, Get-AuthCallbackResult, Get-AuthCallbackPage, Get-FreeLoopbackPort

@@ -63,9 +63,10 @@ export function registrationRows(v: GraphView): RegistrationRow[] {
   ];
 }
 
-/** A check result line: "Chat API: ok - text" or "... failed - text". */
+/** A check result line: "Chat API: works. text", "... failed. text" or "Sign-in: incomplete. text". */
 export function checkText(c: GraphCheck): string {
-  return `${c.name}: ${c.ok ? "works" : "failed"}. ${c.text}`;
+  const word = c.state ?? (c.ok ? "works" : "failed");
+  return `${c.name}: ${word}. ${c.text}`;
 }
 
 /** Whether the page keeps asking the server (a sign-in is in progress). */

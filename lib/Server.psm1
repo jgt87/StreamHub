@@ -432,8 +432,8 @@ function Test-GraphConnection($State) {
     <# Test connection: a token (refreshed), then one small call per API in use. Returns @{ name; ok; text } per check. #>
     $s = Get-GraphSettings $State.Config
     $token = $null
-    try { $token = Get-GraphAccessToken $s -ForceRefresh; $st = Get-GraphStatus $s; @{ name = 'Sign-in'; ok = $true; text = "Signed in as $($st.account)$(if (@($st.missing).Count) { "; not granted: $(@($st.missing) -join ', ')" })." } }
-    catch { @{ name = 'Sign-in'; ok = $false; text = "$($_.Exception.Message)" }; return }
+    try { $token = Get-GraphAccessToken $s -ForceRefresh; Get-GraphSignInCheck (Get-GraphStatus $s) }
+    catch { @{ name = 'Sign-in'; ok = $false; state = 'failed'; text = "$($_.Exception.Message)" }; return }
     if ($s.route -eq 'chat-api') {
         # Starting a conversation sends no message and costs no Copilot turn.
         try { $null = New-CopilotConversation $token; @{ name = 'Chat API'; ok = $true; text = 'A conversation could be started (licence and consent are in place).' } }

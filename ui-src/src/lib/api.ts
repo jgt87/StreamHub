@@ -721,6 +721,8 @@ export interface GraphView {
 export interface GraphCheck {
   name: string;
   ok: boolean;
+  /** incomplete: it worked, but something is still missing (permissions without consent). Absent = from ok. */
+  state?: "works" | "incomplete" | "failed";
   text: string;
 }
 

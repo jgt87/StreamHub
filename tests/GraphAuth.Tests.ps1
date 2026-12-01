@@ -163,6 +163,15 @@ Describe 'Token cache, refresh and device code' {
         (Read-JwtClaims (Read-GraphTokenCache $file).accessToken).tag | Should Be 'access-dc'
         { Step-GraphDeviceCode (New-TestSettings) $p -Now $now.AddMinutes(20) -Path $file } | Should Throw 'expired'
     }
+    It 'reports a sign-in without every permission as incomplete, never as works' {
+        $c = Get-GraphSignInCheck @{ account = 'ada@contoso.example'; missing = @('Mail.Read', 'Chat.Read') }
+        $c.ok | Should Be $false
+        $c.state | Should Be 'incomplete'
+        $c.text | Should Match 'permissions are missing: Mail\.Read, Chat\.Read'
+        $all = Get-GraphSignInCheck @{ account = 'ada@contoso.example'; missing = @() }
+        $all.state | Should Be 'works'
+        $all.text | Should Be 'Signed in as ada@contoso.example.'
+    }
     It 'turns Microsoft error codes into what to change' {
         Get-GraphErrorText ([pscustomobject]@{ error = 'invalid_client'; error_description = 'AADSTS7000218: needs client_assertion' }) 400 | Should Match 'Allow public client flows'
         Get-GraphErrorText ([pscustomobject]@{ error = 'invalid_request'; error_description = 'AADSTS50011: redirect' }) 400 | Should Match 'http://localhost/auth/graph'
