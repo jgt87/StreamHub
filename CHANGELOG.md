@@ -4,6 +4,8 @@ All notable changes to StreamHub are listed here, newest first.
 
 ## [Unreleased]
 
+## [v0.1.174] - 2026-12-01
+
 ### Fixed
 
 - Settings > Copilot APIs, Test connection: a sign-in that lacks some permissions now shows as "incomplete", with the missing permissions and what to do, instead of "works".
