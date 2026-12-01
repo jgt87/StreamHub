@@ -1,4 +1,4 @@
-<!-- managed by __CommonShared/rules/core.md; sha256:da7aab6541276a4b; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/core.md; sha256:b31e13b3d8caa182; edit it there, put project rules in project-*.md -->
 # Core rules
 
 Shared defaults from CommonShared. The project's own `.claude/rules/project-*.md`, AGENTS.md,
@@ -32,7 +32,7 @@ DESIGN.md and PRODUCT.md win on conflict.
 - Release assets carry `SHA256SUMS`; zip entries use `/` (`git archive`, `tar`); binaries never go in git. (docs/05 §6, L-GIT)
 
 ## Git
-- Stage by explicit path, the files you changed, never a list built from `git status`; never `git add -A` or `git add -u`: another session may share the tree, and its half-done work would ship under your message. (docs/07 §5, docs/09 §6)
+- Stage by explicit path, the files you changed, never a list built from `git status`; never `git add -A` or `git add -u`: another session may share the tree, and its half-done work would ship under your message. Before the commit, read `git diff --cached`: a hunk you did not write stops it. (docs/07 §5, docs/09 §6)
 - A build or suite that fails in a shared tree is proven yours or not on a clean worktree of HEAD holding only your diff. (docs/07 §5)
 - Commit messages describe the change. On Windows: pass a message with quotes via `git commit -F <file>`, never `-m`. (L-GIT, L-WIN)
 - Never `git stash`, `git checkout -- .` or `git reset` in a shared tree: they take or destroy other sessions' uncommitted work; compare with `git show HEAD:<path>`. (docs/07 §7)

@@ -9,7 +9,7 @@ paths:
   - "e2e/**"
   - ".github/workflows/**"
 ---
-<!-- managed by __CommonShared/rules/testing.md; sha256:4ac7d203d5ab816b; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/testing.md; sha256:04a19ce659c0709d; edit it there, put project rules in project-*.md -->
 # Testing rules
 
 Shared defaults from CommonShared. The project's own `.claude/rules/project-*.md`, AGENTS.md,
@@ -71,7 +71,7 @@ DESIGN.md and PRODUCT.md win on conflict.
 - CI order: private-material grep → typecheck → lint → test:coverage → build (size budget) → e2e. (docs/04 §5, docs/10 §7)
 - CI on push and pull_request, skipping markdown-only changes, with `concurrency: cancel-in-progress`. (docs/04 §5)
 - CI runs every test runner the repo has, and rebuilds committed build output to compare it. (docs/04 §5)
-- Before a release, run every CI step locally, lint included, and treat any red step as a blocker; after a push, report every run of the commit, branch and tag (`gh run list --commit`). (docs/07 §5)
+- Before a release, run every CI step locally, lint included, and treat any red step as a blocker; after a push, report every run of the commit, branch and tag (`gh run list --commit`); "CI does not run" is checked again at every push. (docs/07 §5)
 - Use a supported runtime LTS and current action majors; check the run reports a non-zero test count (a glob can match nothing). (L-TEST)
 - Pin actions by SHA looked up with `gh api`, never from memory; keep the tag in a trailing comment. (docs/10 §7)
 - Run CI on the OS whose fonts the layout and screenshot tests assume. (docs/10 §7)
