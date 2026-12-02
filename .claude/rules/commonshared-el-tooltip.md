@@ -6,14 +6,14 @@ verified_by:
   - "templates/ui-kit/kit/test/tooltip.test.mjs"
   - "templates/ui-kit/examples.html#el-tooltip"
 ---
-<!-- managed by __CommonShared/rules/elements/el-tooltip.md; sha256:5707fa5255d19c5e; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/elements/el-tooltip.md; sha256:b6d0ceb529b85fd8; edit it there, put project rules in project-*.md -->
 # Tooltip rules
 
 Defaults from CommonShared, for what the project has not chosen: its own rule files, AGENTS.md,
 DESIGN.md, PRODUCT.md and a choice marked in place with its reason (`design: <why>`) win.
 
 ## Look
-- Short one-line label, max ~240px, inverted bubble (`--ink` fill, `--bg` text) or `--raised` + `--border` per DESIGN.md. (docs/01 §6, docs/21 §2)
+- Short one-line label, max ~240px, inverted bubble in the other theme's own panel tokens (`--inverse-surface`, `--inverse-text`, `--inverse-muted`; never `--ink` and `--bg` swapped), or `--raised` + `--border` per DESIGN.md. (docs/01 §6, docs/21 §2)
 - Padding `--space-2`–`--space-3` × `--space-3` (4–8 × 8px), radius `--radius-inner`, layer `--z-tooltip`, `pointer-events: none`. (docs/01 §6, docs/21 §2)
 - Text 12px app, 13–14px brand; a shortcut shows as a `kbd` badge ≥ 11px. (docs/19 §5, docs/21 §2)
 ## Behaviour
