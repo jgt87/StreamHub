@@ -5,7 +5,7 @@ paths:
   - ".env*"
   - "**/*.{json,toml,yaml,yml}"
 ---
-<!-- managed by __CommonShared/rules/security.md; sha256:c810c57b088d567f; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/security.md; sha256:48e585983d5fac5b; edit it there, put project rules in project-*.md -->
 # Security rules
 
 Shared defaults from CommonShared. The project's own `.claude/rules/project-*.md`, AGENTS.md,
@@ -46,7 +46,7 @@ DESIGN.md and PRODUCT.md win on conflict.
 - Fail fast on missing required config with a fix hint ("Copy .env.example to .env"); optional keys degrade. (docs/05 §4)
 - Missing keys, RPCs or migrations fail loudly, never as a 200 or an anon-key fallback. (L-DEPLOY)
 - Paid third-party API keys (model providers, payments) never reach the client bundle or a build-time `define`; use a server route: every visitor can read the bundle and spend on the account. (L-SEC)
-- Mask secrets in logs (DB URLs, auth codes, child-process stderr); show them only behind `--reveal`. (docs/05 §4, L-SEC)
+- Mask secrets in logs (DB URLs, auth codes, child-process stderr); show them only behind `--reveal`. Personal values (email addresses, names) are never logged: log a count of them instead. (docs/05 §4, L-SEC)
 - Token caches are credentials: seal them (DPAPI on Windows) and never store the password. (L-SEC)
 - Redact verification output before sharing; share only the redacted copy: a shared log is copied on before anyone reads it. (docs/05 §4, docs/11 §1)
 - On Windows: write paths in JSON config with `/` or `\\`; a raw `C:\path` is invalid JSON and fails silently. (L-WIN)

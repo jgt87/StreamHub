@@ -761,12 +761,12 @@ describe("shared element specs: disabled, hold, type-ahead, theme", () => {
   it("leaves a disabled switch as it is, focusable", () => {
     const onChange = vi.fn();
     render(<Switch checked={false} disabled label="Alerts" onChange={onChange} />);
-    const input = $<HTMLInputElement>('input[role="switch"]');
-    expect(input.disabled).toBe(false);
-    expect(input.getAttribute("aria-disabled")).toBe("true");
-    click(input);
-    click($("label.kit-switch"));
-    expect(input.checked).toBe(false);
+    const button = $<HTMLButtonElement>('button[role="switch"]');
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    click(button);
+    click($(".kit-switch-row__text"));
+    expect(button.getAttribute("aria-checked")).toBe("false");
     expect(onChange).not.toHaveBeenCalled();
   });
   it("ignores presses on disabled icon bar items, tabs, segments and command buttons", () => {

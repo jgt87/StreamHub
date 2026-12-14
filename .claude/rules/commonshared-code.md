@@ -7,16 +7,17 @@ paths:
   - "scripts/**"
   - "tools/**"
 ---
-<!-- managed by __CommonShared/rules/code.md; sha256:cfe347fb27df23a9; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/code.md; sha256:ed0061183eb7d70f; edit it there, put project rules in project-*.md -->
 # Code rules
 
 Shared defaults from CommonShared. The project's own `.claude/rules/project-*.md`, AGENTS.md,
 DESIGN.md and PRODUCT.md win on conflict.
 
 ## Size and complexity
-- Keep functions ≤ 80 lines and cyclomatic complexity ≤ 10; a component past that is several components; older code over it waits in the ratchet's baseline, which is this rule, not a deviation. (docs/08 §1)
-- Enforce size with a ratchet against a committed baseline: no file gains a violation, a new file has none. (docs/08 §1)
-- Lower the size baseline only after a split; raising a number is the operator's decision. Tests are exempt. (docs/08 §1)
+- Keep functions under cyclomatic complexity 9 and under 60 lines of code, as the code-health analyzer (repowise) counts them: markup and data lines left out; a component past that is several components. (docs/08 §1)
+- Where the project runs the analyzer, its findings are the check (`templates/scripts/check-repowise-size.mjs`, at hand-off and release); ESLint's 80 lines and complexity 10 stay as the net in CI, which has no analyzer. (docs/08 §1)
+- Enforce size with a ratchet against a committed baseline: no file gains a violation, a new file has none; older code over it waits there, which is this rule, not a deviation. (docs/08 §1)
+- Lower the size baseline only after a split; a function that cannot meet the limits goes to the operator as a decision (function, measure, why a split does not help, options), never into a baseline or a raised number. Tests are exempt. (docs/08 §1)
 - Chain the size check into the project's lint script so the release gate runs it. (docs/08 §1, L-TEST)
 - A lint-based check fails when it linted no files or a file failed to parse; an empty run is not a pass. (docs/07 §6)
 - A test counts for a code-health tool only when it imports the file it tests; reading it as text or starting it as a child process leaves it "untested": export the pure parts and run main() only when the script is the program. (docs/07 §6)
@@ -52,19 +53,20 @@ DESIGN.md and PRODUCT.md win on conflict.
 - With autosave: track dirty state and flush pending saves on switch, hide (`visibilitychange`) and close. (L-DATA)
 
 ## Constants and tables
-- Shared literals live once, in a dependency-free constants module, and are imported, never re-copied. (docs/08 §5)
+- A value or a block of code found in three or more files lives once, in a dependency-free module the others import; a file that cannot import (a config file, code in another runtime, a doc) names it by its role, or a test holds it to its home. (docs/08 §5)
+- If the project is JavaScript or TypeScript: chain `templates/scripts/check-repeated-values.mjs` into lint; it counts the literals the type system does not hold to a literal type (a number with the slot it fills) and blocks copied into three or more files (50 tokens, 5 lines), as a ratchet against a committed baseline that only goes down. (docs/08 §5)
 - Add a column to a shared per-kind table instead of a constant in one consumer. (docs/08 §5)
-- Hold key literals to their home with a rule test; when it fails, fix the code, not the allow-list. (docs/08 §5)
-- Write per-kind behaviour as a table keyed by the kind (`Record` in TypeScript), not an `if` ladder. (docs/08 §6)
-- In typed code, make such tables total over the kind type, so a new kind fails to compile until it names its entry. (docs/08 §6)
+- Hold key literals to their home with a rule test; labels live in one home per feature, keyed by what they name, and a test fails when one home holds one value under two keys (two homes may share it); when it fails, fix the code, not the allow-list. (docs/08 §5)
+- Write per-kind behaviour as a table keyed by the kind (`Record` in TypeScript), not an `if` ladder; in typed code make it total over the kind type, so a new kind fails to compile until it names its entry. (docs/08 §6)
 - Mark files that change together by design in the project doc; the coupling to hunt is a copied constant. (docs/08 §5)
-- One definition per concept, derived, never duplicated in a second implementation. (L-METHOD)
+- One definition per concept, derived, never duplicated in a second implementation; one constant and one function per meaning: a feature that resembles another gets its own and never borrows those of the other. (L-METHOD, docs/08 §5)
 - Removing or renaming a class, prop or function: search its users in the same change; delete what became unreachable. (docs/08 §5)
 
 ## Imports and bundles
 - Write import arrows down and lint them per folder (e.g. `no-restricted-imports`); data and domain code never import UI. (docs/08 §7)
 - An allowed exception to an import arrow states its reason in a comment at the import. (docs/08 §7)
 - Mark server-only code and fail the build if a marker reaches the client bundle. (docs/08 §7)
+- If a folder runs on another runtime that the typecheck and lint leave out (edge functions, workers): name its own check command in the agent doc, and keep its pure helpers free of runtime imports so the main test runner covers them. (docs/08 §7)
 - Never build raw query filters by string interpolation; forbid it with a lint rule (e.g. `no-restricted-syntax`). (docs/08 §7)
 - Bundled apps keep a gzip budget per chunk that fails the build; raise it to measured + 5 KiB, rounded up, with a dated comment. (docs/08 §8)
 - In a lazy chunk near its budget, move code rather than add module boundaries; measure before and after. (docs/08 §8)

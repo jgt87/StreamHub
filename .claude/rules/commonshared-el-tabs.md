@@ -7,7 +7,7 @@ verified_by:
   - "templates/ui-kit/kit/test/tabs.test.mjs"
   - "templates/ui-kit/examples.html#el-tabs"
 ---
-<!-- managed by __CommonShared/rules/elements/el-tabs.md; sha256:0fbdb7b1df46f7d2; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/elements/el-tabs.md; sha256:ec4bd2cb74ad387a; edit it there, put project rules in project-*.md -->
 # Tabs rules
 
 Defaults from CommonShared, for what the project has not chosen: its own rule files, AGENTS.md,
@@ -26,7 +26,7 @@ DESIGN.md, PRODUCT.md and a choice marked in place with its reason (`design: <wh
 - Roving tabindex: Tab enters on the selected tab, arrows move, Home/End jump, Tab again enters the panel. (docs/22 Tabs)
 - Activate on arrow when panels are cheap; on Enter/Space when a panel loads data. (docs/22 Tabs)
 - The indicator moves by `transform`, is placed at duration 0 first, then slides 150ms. (docs/17 §4, docs/19 §7)
-- Tabbed panels in a dialog share one fixed height and scroll inside. (docs/17 §2)
+- Tabbed panels in a dialog share one fixed height; the dialog scrolls as a whole, never the tab panel alone under fixed parts. (docs/17 §2, §6)
 - When tabs overflow, the list scrolls sideways and the selected tab scrolls into view; never two rows. (docs/17 §9)
 - `role="tablist"`/`tab`/`tabpanel`, `aria-selected`, `aria-controls`; hidden panels use `hidden`. (docs/22 Tabs, docs/17 §7)
 

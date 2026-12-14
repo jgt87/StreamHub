@@ -8,13 +8,10 @@ const DELAY = 500;
 const WARM = 600;
 let warmUntil = 0;
 
-/** An info tip next to a figure or column name: the question as its label, the answer on hover and focus. */
-export function Tip({ label, text }: { label: string; text: string }) {
+/** Whether the tip is shown: show at once, rest (after the pointer rests a moment, at once while warm) and hide.
+ *  onHide runs on every hide. A hide of a shown tip warms the next one. */
+function useTimedShow(onHide: () => void) {
   const [shown, setShown] = useState(false);
-  const [place, setPlace] = useState("");
-  const id = useId();
-  const button = useRef<HTMLButtonElement>(null);
-  const bubble = useRef<HTMLSpanElement>(null);
   const wait = useRef<number | null>(null);
   const cancel = () => {
     if (wait.current !== null) window.clearTimeout(wait.current);
@@ -26,19 +23,36 @@ export function Tip({ label, text }: { label: string; text: string }) {
   };
   const hide = () => {
     cancel();
-    setPlace("");
+    onHide();
     setShown((s) => {
       if (s) warmUntil = Date.now() + WARM;
       return false;
     });
   };
-  // Kept on the screen: to the left or right edge when it would run off, below its button when there is no room above.
+  const rest = () => {
+    if (shown || wait.current !== null) return;
+    if (Date.now() < warmUntil) show();
+    else wait.current = window.setTimeout(show, DELAY);
+  };
+  useEffect(() => cancel, []);
+  return { shown, show, hide, rest };
+}
+
+/** The bubble's place: to the left or right edge when it would run off, below its button when there is no room above. */
+function placeClass(r: DOMRect, width: number) {
+  return (r.left < 8 ? " is-left" : r.right > width - 8 ? " is-right" : "") + (r.top < 8 ? " is-below" : "");
+}
+
+/** Keeps a shown bubble on the screen (see placeClass). */
+function usePlacement(shown: boolean, bubble: React.RefObject<HTMLSpanElement | null>, setPlace: (place: string) => void) {
   useLayoutEffect(() => {
     if (!shown || !bubble.current) return;
-    const r = bubble.current.getBoundingClientRect();
-    setPlace((r.left < 8 ? " is-left" : r.right > window.innerWidth - 8 ? " is-right" : "") + (r.top < 8 ? " is-below" : ""));
+    setPlace(placeClass(bubble.current.getBoundingClientRect(), window.innerWidth));
   }, [shown]);
-  // Closes on scroll, wheel or a press elsewhere.
+}
+
+/** Closes a shown tip on scroll, wheel or a press elsewhere. */
+function useCloseAway(shown: boolean, button: React.RefObject<HTMLButtonElement | null>, hide: () => void) {
   useEffect(() => {
     if (!shown) return;
     const away = (e: Event) => {
@@ -54,7 +68,17 @@ export function Tip({ label, text }: { label: string; text: string }) {
       document.removeEventListener("pointerdown", away, true);
     };
   }, [shown]);
-  useEffect(() => cancel, []);
+}
+
+/** An info tip next to a figure or column name: the question as its label, the answer on hover and focus. */
+export function Tip({ label, text }: { label: string; text: string }) {
+  const [place, setPlace] = useState("");
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const bubble = useRef<HTMLSpanElement>(null);
+  const { shown, show, hide, rest } = useTimedShow(() => setPlace(""));
+  usePlacement(shown, bubble, setPlace);
+  useCloseAway(shown, button, hide);
   return (
     <button
       aria-describedby={id}
@@ -74,11 +98,7 @@ export function Tip({ label, text }: { label: string; text: string }) {
           hide();
         }
       }}
-      onMouseEnter={() => {
-        if (shown || wait.current !== null) return;
-        if (Date.now() < warmUntil) show();
-        else wait.current = window.setTimeout(show, DELAY);
-      }}
+      onMouseEnter={rest}
       onMouseLeave={(e) => {
         if (document.activeElement !== e.currentTarget) hide();
       }}

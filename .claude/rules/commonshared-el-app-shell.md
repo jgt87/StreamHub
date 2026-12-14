@@ -6,7 +6,7 @@ status: current
 verified_by:
   - "templates/ui-kit/examples.html#el-app-shell"
 ---
-<!-- managed by __CommonShared/rules/elements/el-app-shell.md; sha256:3fcfcdebda4bd140; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/elements/el-app-shell.md; sha256:797e5e988acb1c63; edit it there, put project rules in project-*.md -->
 # App shell rules
 
 Defaults from CommonShared, for what the project has not chosen: its own rule files, AGENTS.md,
@@ -30,7 +30,7 @@ DESIGN.md, PRODUCT.md and a choice marked in place with its reason (`design: <wh
 - Views switched from a menu or dialog: its button sits in a labelled `nav` (`aria-haspopup`, `aria-expanded`) and the list marks the shown view `aria-current="page"`. (docs/22 App shell, docs/17 §8)
 - Views kept mounted while another shows carry `hidden`, so only the shown view's landmarks (one `main`) are exposed. (docs/22 App shell, docs/17 §8)
 - Toolbars are `role="toolbar"` with one tab stop and arrow keys; overflow goes into "More". (docs/22 App shell)
-- Splitters: `col-resize`/`row-resize`, a ≥ 6px bar with a bigger hit area, arrow keys, clamped and persisted. (docs/02 §1, docs/17 §2)
+- Splitters: `col-resize`/`row-resize`, a drawn bar whose drag grip reaches 4px a side past it (a grip's slop, not a control's tap area), arrow keys, clamped and persisted. (docs/02 §1, §2, docs/17 §2)
 - Floating chrome publishes its measured size as a CSS variable; two mounted instances never share one, so one's cleanup cannot remove the other's. (docs/17 §5, docs/07 §5)
 - z-index from named bands: sticky, dropdown, popover, modal, toast, tooltip. (docs/17 §5)
 - Landmarks `header`, labelled `nav`, `main` with `tabindex="-1"`, `aside`; a `.sr-only` utility. (docs/22 App shell)

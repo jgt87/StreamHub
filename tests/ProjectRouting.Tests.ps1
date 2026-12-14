@@ -64,6 +64,19 @@ Describe 'Worker project routing' {
         [IO.File]::WriteAllText((Join-Path $State.ProjectRoot 'task.txt'), $Text)
     }
 
+    It 'skips cancelled work even after its history entry expires' {
+        $s = New-AgentState -Config @{} -AppRoot $root; $s.ProjectRoot = $a; $s.Headless = $true
+        $old = Submit-AgentTask $s @{ kind = 'chat'; text = 'cancelled'; noRunbook = $true }
+        $old.status = 'cancelled'
+        $s.Queue.Remove($old)
+        $s.ProjectRoot = $b
+        $null = Submit-AgentTask $s @{ kind = 'chat'; text = 'live'; noRunbook = $true }
+        Start-AgentWorker $s
+        Test-Path -LiteralPath (Join-Path $a 'task.txt') | Should Be $false
+        [IO.File]::ReadAllText((Join-Path $b 'task.txt')) | Should Be 'live'
+        Remove-Item -LiteralPath (Join-Path $b 'task.txt')
+    }
+
     It 'runs a queued write in its captured project and restores the selected project' {
         $s = New-AgentState -Config @{} -AppRoot $root; $s.ProjectRoot = $a; $s.Headless = $true
         $null = Submit-AgentTask $s @{ kind = 'chat'; text = 'for project a'; noRunbook = $true }

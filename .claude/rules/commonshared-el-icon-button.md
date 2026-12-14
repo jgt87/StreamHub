@@ -6,7 +6,7 @@ verified_by:
   - "templates/ui-kit/kit/test/theme.test.mjs"
   - "templates/ui-kit/examples.html#el-icon-button"
 ---
-<!-- managed by __CommonShared/rules/elements/el-icon-button.md; sha256:7b5ba72aeb0d5511; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/elements/el-icon-button.md; sha256:ed164d0974c45c36; edit it there, put project rules in project-*.md -->
 # Icon button rules
 
 Defaults from CommonShared, for what the project has not chosen: its own rule files, AGENTS.md,
@@ -14,7 +14,7 @@ DESIGN.md, PRODUCT.md and a choice marked in place with its reason (`design: <wh
 
 ## Look
 - Square, width = height, ghost by default; one size per bar (28, 32 or 36). (docs/17 §2, docs/20 Icon button)
-- Clickable box ≥ 28px; draw a smaller visible shape with `::before{inset:4px;z-index:-1}`. (docs/17 §2)
+- Clickable box ≥ 28px, drawn in full: hover, pressed and selected fills cover the whole box; no smaller shape inside an invisible larger target. (docs/17 §2, docs/20 Icon button)
 - Icon 16px in controls, 20px in rails, `currentColor`, `aria-hidden`, from the one project set. (docs/01 §10, docs/19 §4)
 - Toggle state: `aria-pressed="true"` with `--accent-soft` fill. (docs/01 §5)
 - Touch: the same drawn size as a mouse (≥ 24px), with no invisible hit area. (docs/17 §2)

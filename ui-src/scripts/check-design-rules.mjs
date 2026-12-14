@@ -5,7 +5,10 @@
 //   primary       one primary button per view (rules/ui.md "One primary button per view")
 //   page-scroll   a view that fills the window never makes the page scroll (docs/17 §9)
 //   first-screen  in a narrow window the view's main control starts on the first screen (docs/17 §9)
-//   touch         on a touch screen every control reaches 44px, by its box or its ::after (docs/17 §2)
+//   touch         what is drawn is what is tapped (docs/17 §2): on a touch screen every control's own
+//                 box is at least 24px both ways (WCAG 2.2 AA 2.5.8), no ::before/::after that paints
+//                 nothing reaches past it (an invisible tap area), and no control is larger than on
+//                 a mouse at the same width (a coarse pointer does not grow controls; fields excepted)
 //   label         a label drawn over data marks covers none of them (docs/17 §10)
 // The rendered-DOM layout lint (docs/19 §8), on every view at the desktop and the touch size.
 // Never intentional, so they fail:
@@ -27,7 +30,7 @@
 // For a person to judge (listed, never failing unless --strict):
 //   tight-inset      text 4 to 8px from its box's edge (the rule's minimum is 8, 12 preferred)
 //   card-in-card, border-and-shadow, near-tangent (edges 1 to 7px apart), heading-space (less room
-//   above a heading than below), control-text (button text off 12-14px, code under 13px),
+//   above a heading than below), control-text (button text off 12-14px, monospace size differs from parent),
 //   line-height (small wrapped text under 1.3), emoji, straight-quote (' or " in UI copy, not in
 //   code or a text field), dark-panel (a panel darker than the page)
 //   type-scale, text-gap (see typeScan below), proximity (groups no further apart than their items)
@@ -90,7 +93,7 @@ const DEFAULTS = {
   desktop: [[1440, 900], [1024, 768]],
   narrow: [[720, 900], [390, 844]],
   touch: [390, 844],
-  touchTarget: 44,
+  targetMin: 24, // the drawn floor of a control (WCAG 2.2 AA 2.5.8; operator, 28 Nov 2026: no 44px reach)
   firstScreen: 0.6,
   wait: 500,
   probe: false,
@@ -107,17 +110,17 @@ const BROWSERS = [
   '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/microsoft-edge',
 ].filter(Boolean);
 
+// The options that take the next argument (with how it is read) and the switches.
+const VALUE_ARGS = { '--config': ['config', String], '--port': ['port', Number], '--browser': ['browser', String], '--shots': ['shots', String] };
+const SWITCHES = { '--self-test': 'selfTest', '--strict': 'strict', '--probe': 'probe' };
+const asRead = (read, v) => (read === Number ? Number(v) : v);
+
 function parseArgs(argv) {
   const o = { config: '', port: 9559, browser: '', selfTest: false, strict: false, probe: false, shots: '' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--config') o.config = argv[++i];
-    else if (a === '--port') o.port = Number(argv[++i]);
-    else if (a === '--browser') o.browser = argv[++i];
-    else if (a === '--self-test') o.selfTest = true;
-    else if (a === '--strict') o.strict = true;
-    else if (a === '--probe') o.probe = true;
-    else if (a === '--shots') o.shots = argv[++i];
+    if (Object.hasOwn(VALUE_ARGS, a)) { const [key, read] = VALUE_ARGS[a]; o[key] = asRead(read, argv[++i]); }
+    else if (Object.hasOwn(SWITCHES, a)) o[SWITCHES[a]] = true;
     else { console.error(`Unknown argument: ${a}`); process.exit(2); }
   }
   return o;
@@ -128,18 +131,54 @@ const visible = `const seen = (e) => { const r = e.getBoundingClientRect(); cons
 const primaryScan = (sel) => `(() => { ${visible} return JSON.stringify([...document.querySelectorAll(${JSON.stringify(sel)})].filter(seen).map((e) => (e.textContent.trim() || e.getAttribute('aria-label') || e.tagName).slice(0, 30))); })()`;
 const scrollScan = `JSON.stringify([document.documentElement.scrollHeight, innerHeight])`;
 const topScan = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return JSON.stringify(e ? Math.round(e.getBoundingClientRect().top + scrollY) : null); })()`;
-// The reach of a control: its own box, or the invisible ::after that grows it (docs/10 §4).
-// A check box, radio or switch is reached through the label that wraps it or names it (for=): the
-// label's box is the target (a test audit measured an 18px box inside a 44px label row, 24 Nov 2026).
+// What is drawn is what is tapped (operator, 28 Nov 2026; docs/17 §2): a control's target is its own
+// box, never an invisible ::after or ::before that reaches past it (the 44px reach this check once
+// asked for). The floor is 24px both ways (WCAG 2.2 AA 2.5.8). A check box, radio or switch is reached
+// through the label that wraps it or names it (for=): the label's box is the target (a test audit
+// measured an 18px box inside a label row, 24 Nov 2026). Returns { small, invisible }.
 const touchScan = (sel, exempt, min) => `(() => { ${visible}
-  const own = (e) => { const h = e.getBoundingClientRect().height; const a = getComputedStyle(e, '::after'); return a.content !== 'none' && a.position === 'absolute' ? Math.max(h, parseFloat(a.height) || 0) : h; };
+  const side = (e) => { const r = e.getBoundingClientRect(); return Math.min(r.width, r.height); };
   const tick = (e) => e.matches('input[type=checkbox], input[type=radio], [role=checkbox], [role=radio], [role=switch]');
-  const reach = (e) => Math.max(own(e), ...(tick(e) ? [...(e.labels || [])].filter(seen).map(own) : []));
+  // A switch row: the box that holds the switch and the text naming it (aria-labelledby) is drawn and
+  // forwards its click (the kit's .kit-switch-row; the switch-aria element contract proves the click).
+  const row = (e) => { const l = document.getElementById((e.getAttribute('aria-labelledby') || '').split(' ')[0]); if (!l || e.contains(l)) return [];
+    let p = e.parentElement; while (p && !p.contains(l)) p = p.parentElement; return p && p !== document.body ? [p] : []; };
+  const size = (e) => Math.max(side(e), ...(tick(e) ? [...(e.labels || []), ...(e.matches('[role=switch]') ? row(e) : [])].filter(seen).map(side) : []));
+  const clear = (c) => !c || c === 'transparent' || (c.startsWith('rgba') && c.replace(/ /g, '').endsWith(',0)'));
+  const paints = (p) => !clear(p.backgroundColor) || p.backgroundImage !== 'none' || p.boxShadow !== 'none'
+    || ['Top', 'Right', 'Bottom', 'Left'].some((k) => parseFloat(p['border' + k + 'Width']) > 0 && !clear(p['border' + k + 'Color']));
+  // A pseudo-element that takes taps, paints nothing and reaches past the box of the control it is
+  // positioned on (a static control's pseudo-element sits on an ancestor: a stretched card link).
+  const invisible = (e) => { if (getComputedStyle(e).position === 'static') return ''; const r = e.getBoundingClientRect();
+    for (const w of ['::before', '::after']) { const p = getComputedStyle(e, w);
+      if (p.content === 'none' || !['absolute', 'fixed'].includes(p.position) || p.pointerEvents === 'none' || paints(p)) continue;
+      const pw = parseFloat(p.width) || 0, ph = parseFloat(p.height) || 0, l = parseFloat(p.left) || 0, t = parseFloat(p.top) || 0;
+      if (pw > r.width + 0.5 || ph > r.height + 0.5 || l < -0.5 || t < -0.5) return w + ' ' + Math.round(Math.max(pw, r.width)) + 'x' + Math.round(Math.max(ph, r.height)) + 'px'; }
+    return ''; };
   const exempt = ${JSON.stringify(exempt)};
   // A visually hidden control (1px, an input behind its label) is reached through its label: not a target.
   const hidden = (e) => { const r = e.getBoundingClientRect(); return r.width <= 2 || r.height <= 2; };
-  return JSON.stringify([...document.querySelectorAll(${JSON.stringify(sel)})].filter((e) => seen(e) && !hidden(e) && !e.closest('svg') && !(exempt && e.matches(exempt)) && reach(e) < ${min} - 0.5)
-    .map((e) => (e.textContent.trim() || e.getAttribute('aria-label') || e.getAttribute('placeholder') || e.tagName).replace(/\\s+/g, ' ').slice(0, 24) + '=' + Math.round(reach(e)) + 'px')); })()`;
+  const name = (e) => (e.textContent.trim() || e.getAttribute('aria-label') || e.getAttribute('placeholder') || e.tagName).replace(/\\s+/g, ' ').slice(0, 24);
+  const all = [...document.querySelectorAll(${JSON.stringify(sel)})].filter((e) => seen(e) && !hidden(e) && !e.closest('svg') && !(exempt && e.matches(exempt)));
+  return JSON.stringify({ small: all.filter((e) => size(e) < ${min} - 0.5).map((e) => name(e) + '=' + Math.round(size(e)) + 'px'),
+    invisible: all.filter((e) => invisible(e)).map((e) => name(e) + ' ' + invisible(e)) }); })()`;
+// Every match of the controls in document order: [name, width, height] when shown, null when not, so
+// a mouse load and a touch load line up by index. Fields are null too: their text grows to 16px on a
+// touch screen on purpose (no zoom on focus), and their height may follow.
+const sizeScan = (sel) => `(() => { ${visible}
+  return JSON.stringify([...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => { if (!seen(e) || e.closest('svg') || e.matches('input, select, textarea')) return null;
+    const r = e.getBoundingClientRect(); return [(e.textContent.trim() || e.getAttribute('aria-label') || e.tagName).replace(/\\s+/g, ' ').slice(0, 24), r.width, r.height]; })); })()`;
+// Within 1px of the mouse size in both width and height: not grown.
+const sameSize = (m, t) => t[1] <= m[1] + 1 && t[2] <= m[2] + 1;
+/** The controls a touch load draws larger than a mouse load at the same size ("Go 32->44px"). */
+export function grown(mouse, touch) {
+  if (mouse.length !== touch.length) return [];
+  return touch.flatMap((t, i) => {
+    const m = mouse[i];
+    if (!t || !m || sameSize(m, t)) return [];
+    return [`${t[0]} ${Math.round(m[1])}x${Math.round(m[2])}->${Math.round(t[1])}x${Math.round(t[2])}px`];
+  });
+}
 const labelScan = (labels, marks) => `(() => { ${visible}
   const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
   const boxes = [...document.querySelectorAll(${JSON.stringify(marks)})].map((m) => m.getBoundingClientRect()).filter((r) => r.width > 0);
@@ -166,8 +205,10 @@ const darkScan = (ignore) => `(() => { ${visible}
   return JSON.stringify(out); })()`;
 
 // The type scale and the gap beside text (docs/19 §5, §6; docs/01 §3), for a person to judge:
-//   type-scale  body text off 13-14px (16 with "brand": true), table heads and field labels off
-//               11-12px, tooltips off 12px, dialog titles off 18-20px; a wrapped heading without
+//   type-scale  body text off 13-14px (16 with "brand": true), meta text (footer, caption, field note,
+//               muted text) off 12px to the body maximum, table heads and field labels off
+//               11-12px, tooltips off 12px, dialog titles off 18-20px (a p whose class names a
+//               title or heading is a title, not body text); a wrapped heading without
 //               text-wrap: balance, a wrapped paragraph without pretty
 //   text-gap    text beside a box (a check box, an icon, a field, a badge) in a compact row that is
 //               touching it (under 4px) or pushed away by space-between (over 16px; 8-12 is the rule)
@@ -182,7 +223,16 @@ const typeScan = (brand, ignore) => `(() => { ${visible}
   const size = (e) => px(getComputedStyle(e).fontSize);
   const off = (e, lo, hi, what) => { const f = size(e); if (f < lo - 0.25 || f > hi + 0.25) say('type-scale', e, f + 'px ' + what + ' (' + (lo === hi ? lo : lo + '-' + hi) + 'px): ' + snip(e)); };
   const body = ${brand ? '[13, 16]' : '[13, 14]'};
-  for (const e of document.querySelectorAll('p, li, td, dd')) if (seen(e) && own(e) && !e.closest('svg, code, pre, [role=tooltip], th, dialog h1, dialog h2, [role=menu]')) off(e, body[0], body[1], 'body text');
+  // Meta text (a footer line, a caption, a field note, a muted empty state) is 12px by docs/19 §5: it
+  // was read as body text and listed in two or more projects (a test audit, 27 Nov 2026). Meta is text
+  // in a footer, small, figcaption or caption, text that describes a field, or text in a colour of its
+  // own (muted against its parent).
+  const meta = (e) => !!e.closest('footer, small, figcaption, caption') || (e.id && document.querySelector('[aria-describedby~="' + CSS.escape(e.id) + '"]')) || (e.parentElement && getComputedStyle(e).color !== getComputedStyle(e.parentElement).color);
+  // A title set in a <p> or <div> (an app name in the header) is no body text: an element whose class
+  // names a title or heading role (app-header__title, card-heading), or role=heading, is left out
+  // (a test audit, 13 Dec 2026). A subtitle is not a title and stays body or meta text.
+  const titled = (e) => e.matches('[role=heading]') || (typeof e.className === 'string' && /(^|[\\s_-])(title|heading|headline)($|[\\s_-])/i.test(e.className));
+  for (const e of document.querySelectorAll('p, li, dd')) if (seen(e) && own(e) && !titled(e) && !e.closest('svg, code, pre, [role=tooltip], th, td, [role=cell], [role=gridcell], dialog h1, dialog h2, [role=menu]')) { if (meta(e)) off(e, 12, body[1], 'meta text'); else off(e, body[0], body[1], 'body text'); }
   for (const e of document.querySelectorAll('th')) if (seen(e) && e.textContent.trim()) off(e, 11, 12, 'table head');
   for (const e of document.querySelectorAll('label')) if (seen(e) && own(e) && !e.querySelector('input[type=checkbox], input[type=radio]') && !document.getElementById(e.htmlFor)?.matches('input[type=checkbox], input[type=radio]')) off(e, 11, 12, 'field label');
   for (const e of document.querySelectorAll('[role=tooltip]')) if (seen(e) && e.textContent.trim()) off(e, 12, 12, 'tooltip');
@@ -232,7 +282,10 @@ const proximityScan = (ignore) => `(() => { ${visible}
     for (let i = 1; i < kids.length && n < 6; i++) {
       const a = group(kids[i - 1]), b = group(kids[i]);
       if (!a || !b) continue;
-      const outer = kids[i].getBoundingClientRect().top - kids[i - 1].getBoundingClientRect().bottom;
+      // The space a reader sees between two groups includes their own padding: padded groups whose
+      // boxes touch were listed as "0px apart" over a 25px visible gap (27 Nov 2026).
+      const pad = (e, side) => parseFloat(getComputedStyle(e)['padding' + side]) || 0;
+      const outer = kids[i].getBoundingClientRect().top - kids[i - 1].getBoundingClientRect().bottom + pad(kids[i - 1], 'Bottom') + pad(kids[i], 'Top');
       const most = Math.max(...inner(a), ...inner(b));
       if (most > 0 && outer <= most) { n++; out.push('[proximity] ' + tag(p) + ': groups ' + Math.round(outer) + 'px apart, their own items up to ' + Math.round(most) + 'px apart'); }
     }
@@ -320,12 +373,20 @@ const lintScan = (phone, coarse, ignore) => `(() => { ${visible}
     if (wrap) { ({ edge, fill } = strength(wrap)); by = ' (drawn by ' + tag(wrap) + ')'; }
     if (Math.max(edge, fill) < 3) say('fail', 'field-edge', e, 'edge ' + edge.toFixed(2) + ':1, fill ' + fill.toFixed(2) + ':1 against what is behind it (3:1 needed)' + by);
   }
+  // The size of the text a control shows: its largest visible text run. Its own font size is often an
+  // inherited 16px around a 13-14px label span (a button with a label and a count, a role=button row),
+  // which was listed in two or more projects (a test audit, 27 Nov 2026).
+  const textPx = (e) => { let m = 0; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const p = n.parentElement; if (n.nodeValue.trim() && p && seen(p) && !p.closest('svg')) m = Math.max(m, px(getComputedStyle(p).fontSize)); } return m || px(getComputedStyle(e).fontSize); };
   for (const e of document.querySelectorAll('button, [role=button], [role=menuitem]')) {
-    const f = px(getComputedStyle(e).fontSize);
+    const f = textPx(e);
     // 12px is the small control size; a button in a table head follows the head's 11 to 12px.
     if (seen(e) && e.textContent.trim() && !e.closest('svg, th') && (f < 12 || f > 14) && !${coarse}) say('judge', 'control-text', e, f + 'px (13 to 14, 12 for small controls): "' + e.textContent.trim().slice(0, 20) + '"');
   }
-  for (const e of document.querySelectorAll('code, pre')) if (seen(e) && px(getComputedStyle(e).fontSize) < 13) say('judge', 'control-text', e, px(getComputedStyle(e).fontSize) + 'px code (13 or more)');
+  for (const e of document.querySelectorAll('code, pre, .kit-mono, .mono')) {
+    if (!seen(e) || !e.parentElement) continue;
+    const size = getComputedStyle(e).fontSize, parent = getComputedStyle(e.parentElement).fontSize;
+    if (size !== parent) say('judge', 'control-text', e, size + ' monospace in ' + parent + ' text');
+  }
   // Cards: a box with an edge all round and rounded corners, big enough to hold content.
   const floating = (e) => e.closest('dialog, [role=menu], [role=tooltip], [role=listbox]') === e || ['fixed', 'absolute'].includes(getComputedStyle(e).position);
   const cards = [...document.querySelectorAll('body *')].filter((e) => { if (!seen(e) || e.matches('button, a, input, select, textarea, dialog') || e.closest('svg')) return false; const s = getComputedStyle(e); const r = e.getBoundingClientRect();
@@ -342,6 +403,12 @@ const lintScan = (phone, coarse, ignore) => `(() => { ${visible}
     for (let i = 1; i < kids.length; i++) {
       const a = kids[i - 1], b = kids[i];
       if (b.r.top < a.r.bottom - 1) continue; // side by side, not stacked
+      // A right-aligned or centred column keeps its right edges or centres in line and lets the left
+      // edges follow the text: a footer's right-aligned link columns were listed (27 Nov 2026). A
+      // box nudged by its own left margin is still drift, so the margins must match.
+      const line = (x, y) => Math.abs(x - y) <= 0.75;
+      const sameMargin = line(px(getComputedStyle(a.k).marginLeft), px(getComputedStyle(b.k).marginLeft));
+      if (sameMargin && (line(a.r.right, b.r.right) || line(a.r.left + a.r.width / 2, b.r.left + b.r.width / 2))) continue;
       const d = Math.abs(a.r.left - b.r.left);
       if (d > 0.75 && d < 8) { say('judge', 'near-tangent', b.k, 'starts ' + Math.round(d * 10) / 10 + 'px off ' + tag(a.k) + ' above it'); break; }
     }
@@ -361,6 +428,42 @@ const lintScan = (phone, coarse, ignore) => `(() => { ${visible}
 // a title over a subtitle is a stack and is left alone); the parts compared are one line high: text
 // (a mark, a button's word) fails, an icon, avatar or bare control is listed for a person, since a
 // list row may centre an avatar on purpose. Returns { fail, judge } like the lint.
+// table-text: all plain text in a table's body cells has one size; a boxed mark (its own edge or
+// fill: a tag, a badge) and a control may differ. The kit's trend mark kept its 12px in a 14px table,
+// and no check saw the change column (finance tracker, 2 Dec 2026; docs/19 §5). A message row (one
+// cell across every column) is left out. One finding per table: the first odd run and how many
+// there are. Returns { fail, judge } like the lint.
+const tableTextScan = (ignore) => `(() => { ${visible}
+  const ignore = ${JSON.stringify(ignore)}; const out = { fail: [], judge: [] };
+  const px = (v) => parseFloat(v) || 0;
+  const clear = (c) => !c || c === 'transparent' || /^rgba\\(.*,\\s*0(\\.0+)?\\)$|\\/\\s*0(\\.0+)?\\)$/.test(c);
+  const edged = (s) => !clear(s.backgroundColor) || ['Top', 'Right', 'Bottom', 'Left'].some((k) => px(s['border' + k + 'Width']) > 0 && !clear(s['border' + k + 'Color']));
+  const TABLE = 'table, [role=table], [role=grid]'; let n = 0;
+  for (const t of document.querySelectorAll(TABLE)) {
+    if (!seen(t) || t.closest('svg') || (ignore && t.closest(ignore))) continue;
+    const runs = [];
+    for (const c of t.querySelectorAll('td, [role=cell], [role=gridcell]')) {
+      if (c.closest(TABLE) !== t || !seen(c)) continue;
+      // A row of one cell across every column is a message (empty or error state), not data (7 Dec 2026).
+      if (c.colSpan > 1 && c.parentElement && c.parentElement.cells && c.parentElement.cells.length === 1) continue;
+      const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        const p = n.parentElement;
+        if (!n.nodeValue.trim() || !p || !seen(p) || p.closest('svg, button, [role=button], input, select, textarea, kbd')) continue;
+        let boxed = false;
+        for (let q = p; q && q !== c && !boxed; q = q.parentElement) boxed = edged(getComputedStyle(q));
+        if (!boxed) runs.push({ p, fs: px(getComputedStyle(p).fontSize), text: n.nodeValue.trim() });
+      }
+    }
+    const body = 12;
+    const odd = runs.filter((r) => Math.abs(r.fs - body) > 0.5);
+    const tag = (e) => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/)[0] : '');
+    if (odd.length && ++n > 6) continue;
+    if (odd.length) out.fail.push('[table-text] ' + tag(odd[0].p) + ' ' + odd[0].fs + 'px in a table expecting ' + body + 'px (' + odd.length + ' text run(s)): "' + odd[0].text.slice(0, 24) + '"');
+  }
+  if (n > 6) out.fail.push('[table-text] and ' + (n - 6) + ' more table(s)');
+  return JSON.stringify(out); })()`;
+
 const firstLineScan = (ignore) => `(() => { ${visible}
   const ignore = ${JSON.stringify(ignore)};
   const out = { fail: [], judge: [] }; const counts = {};
@@ -420,11 +523,14 @@ async function closeBrowser(ws, wait) {
   await Promise.race([closed, wait(3000)]);
 }
 
-// Deletes the temp profile, retrying for up to 5 s while the closing browser releases its files;
+// Deletes the temp profile, retrying for up to 20 s while the closing browser releases its files;
 // after 1 s it stops any process still running with this profile (Windows). One try left a profile
-// of up to 17 MB behind on most runs (19 Nov 2026: 304 folders, 1.5 GB in TEMP). Says so when it stays.
+// of up to 17 MB behind on most runs (19 Nov 2026: 304 folders, 1.5 GB in TEMP). 5 s was still too
+// short: on Windows the folder refused deletion (EPERM) for about 8 s in 2 of 6 runs with no process
+// holding it, then went (11 Dec 2026: 53 folders, 821 MB in TEMP). It returns once the folder is
+// gone, so a normal run does not wait. Says so when it stays.
 async function removeProfile(profile, wait) {
-  for (let k = 0; k < 20; k++) {
+  for (let k = 0; k < 80; k++) {
     if (k === 4 && process.platform === 'win32') {
       const p = profile.replace(/'/g, "''");
       spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
@@ -519,15 +625,30 @@ export async function open(page, cfg, view, [w, h], touch = false, media = {}) {
   await page.S('Page.navigate', { url: 'about:blank' });
   await page.S('Page.navigate', { url: view.url || cfg.base + (view.path || '/') });
   if (view.ready) await waitForReady(page, cfg, view, w);
+  await waitForStyled(page);
   await page.wait(cfg.wait);
   for (const s of view.steps || []) await runStep(page, view, s);
 }
 
-/** The window size, touch, and the colour scheme and motion preference of the next load. */
+/** The window size, touch, and the colour scheme and motion preference of the next load.
+ *  `media.mobile`: a phone's viewport (overlay scrollbars) without touch, to compare with a touch load. */
 async function emulate(page, [w, h], touch, media) {
-  await page.S('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: touch });
+  await page.S('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: touch || !!media.mobile });
   await page.S('Emulation.setTouchEmulationEnabled', { enabled: touch });
   await page.S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: media.dark ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: media.reduced ? 'reduce' : 'no-preference' }] });
+}
+
+// A prerendered page holds its ready element in the first HTML, before its stylesheets and fonts
+// arrive: under load a check measured a page unstyled (buttons at their bare 21px text height,
+// colours a page never shows) and failed it once in four runs (a canvas app audit, 27 Nov 2026).
+// So the load and the fonts are waited for too, up to 10 s; a page that never settles is measured
+// as it is then.
+export const STYLED = "document.readyState === 'complete' && (!document.fonts || document.fonts.status === 'loaded')";
+async function waitForStyled(page) {
+  for (let k = 0; k < 100; k++) {
+    if (await page.js(STYLED).catch(() => false)) return;
+    await page.wait(100);
+  }
 }
 
 /** Waits up to 10 s for the view's ready element; throws when it never shows. */
@@ -557,7 +678,7 @@ async function runStep(page, view, s) {
 }
 
 /** The layout lint of one view: desktop and touch, then the dark and the reduced-motion load. */
-const LINT_FAILS = ['tiny-text', 'touching-text', 'spill', 'sideways-scroll', 'input-zoom', 'field-edge', 'first-line'];
+const LINT_FAILS = ['tiny-text', 'touching-text', 'spill', 'sideways-scroll', 'input-zoom', 'field-edge', 'first-line', 'table-text'];
 
 /** Lint findings ("[rule] text") grouped by rule, without the rule prefix. */
 export function byRule(found) {
@@ -570,8 +691,10 @@ export function byRule(found) {
 async function lintAt(c, view, size, touch, seenJudge) {
   await open(c.page, c.cfg, view, size, touch);
   const found = await c.list(lintScan(size[0] < 600, touch, c.cfg.lintIgnore));
-  const rows = await c.list(firstLineScan(c.cfg.lintIgnore));
-  found.fail.push(...rows.fail); found.judge.push(...rows.judge);
+  for (const scan of [firstLineScan, tableTextScan]) {
+    const more = await c.list(scan(c.cfg.lintIgnore));
+    found.fail.push(...more.fail); found.judge.push(...more.judge);
+  }
   const where = touch ? ` (touch, ${size[0]}px)` : '';
   const rules = byRule(found.fail);
   for (const rule of LINT_FAILS) c.expect(!rules.has(rule), view, rule, (rules.get(rule) || []).join('; ') + where);
@@ -645,11 +768,18 @@ async function checkFirstScreen(c, view) {
   }
 }
 
-/** touch: every control reaches the target size on a touch screen. */
+/** touch: on a touch screen every control is drawn at least targetMin, with no invisible tap area,
+ *  and no larger than a mouse load at the same size draws it. */
 async function checkTouch(c, view) {
+  await open(c.page, c.cfg, view, c.cfg.touch, false, { mobile: true });
+  const mouse = await c.list(sizeScan(c.cfg.controls));
   await open(c.page, c.cfg, view, c.cfg.touch, true);
-  const small = await c.list(touchScan(c.cfg.controls, c.cfg.exempt, c.cfg.touchTarget));
-  c.expect(small.length === 0, view, 'touch', `under ${c.cfg.touchTarget}px on touch: ${small.join(', ')}`);
+  const { small, invisible } = await c.list(touchScan(c.cfg.controls, c.cfg.exempt, c.cfg.targetMin));
+  const big = grown(mouse, await c.list(sizeScan(c.cfg.controls)));
+  const text = [small.length && `under ${c.cfg.targetMin}px: ${small.join(', ')}`,
+    invisible.length && `invisible tap area past the drawn box: ${invisible.join(', ')}`,
+    big.length && `larger on touch than on a mouse: ${big.join(', ')}`].filter(Boolean).join('; ');
+  c.expect(!text, view, 'touch', text);
 }
 
 /** token-reach: the view read as it is and with every colour token swapped for a probe value. */
@@ -673,12 +803,18 @@ const VIEW_CHECKS = [
   [shots, (view, cfg) => cfg.shots],
 ];
 
-/** Every check a view asks for, in order. */
-async function checkView(c, view) {
+/** The view's checks from VIEW_CHECKS, in order; none for a probe-only view. */
+async function viewChecks(c, view) {
+  if (view.probeOnly) return;
   for (const [check, wanted] of VIEW_CHECKS) if (wanted(view, c.cfg)) await check(c, view);
 }
 
-async function run(page, cfg) {
+/** Every check of every view in `cfg` (give it through withDefaults). `page` is { S, js, wait }: S
+ *  sends a DevTools call to the tab, js returns an expression's value, wait(ms) sleeps. Exported so
+ *  a project whose pages only render inside its own harness (a browser extension loaded by its
+ *  e2e runner) drives the same checks through that harness's DevTools session (an extension audit,
+ *  12 Dec 2026). */
+export async function run(page, cfg) {
   const problems = [];
   const judge = [];
   let checks = 0;
@@ -686,7 +822,7 @@ async function run(page, cfg) {
   const list = async (expr) => JSON.parse(await page.js(expr));
   const c = { page, cfg, list, expect, judge };
   for (const view of cfg.views) {
-    if (!view.probeOnly) await checkView(c, view);
+    await viewChecks(c, view);
     if (cfg.probe && view.probe !== false) await checkProbe(c, view);
   }
   return { problems, judge, checks };
@@ -715,44 +851,57 @@ export function applyWaivers(cfg, result) {
 }
 
 // ---------- self-test: one page that breaks every rule, one that keeps them ----------
-// pick(kept, broken): the value on the page that keeps the rules, then the one on the page that breaks them.
-const selfPage = (ok, pick = (kept, broken) => (ok ? kept : broken)) => 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+const selfPage = (ok) => {
+  // v(kept, broken): the value on the page that keeps the rule, then on the one that breaks it.
+  const v = (kept, broken = '') => (ok ? kept : broken);
+  return 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>
   body { margin: 0; font: 13px/1.45 sans-serif; }
   .btn { box-sizing: border-box; height: 32px; padding: 0 12px; border: 1px solid #888; font-size: 13px; }
-  .rail { height: ${pick(30, 900)}px; }
-  .stage { position: relative; height: ${pick('60px', '100vh')}; }
-  .dot { position: absolute; left: 100px; top: ${pick(42, 20)}px; width: 10px; height: 10px; border-radius: 50%; background: #333; }
+  .rail { height: ${v(30, 900)}px; }
+  .stage { position: relative; height: ${v('60px', '100vh')}; }
+  .dot { position: absolute; left: 100px; top: ${v(42, 20)}px; width: 10px; height: 10px; border-radius: 50%; background: #333; }
   .name { position: absolute; left: 80px; top: 16px; }
-  .card { border: 1px solid #888; border-radius: 8px; padding: ${pick(12, 2)}px; width: 300px; min-height: 60px; ${pick('', 'box-shadow: 0 2px 4px #0004;')} }
-  .fine { font-size: ${pick(12, 9)}px; }
-  .long { width: 90px; border: 1px solid #888; padding: 8px; ${pick('overflow-wrap: anywhere;', 'white-space: nowrap;')} }
-  .wide { width: ${pick('auto', '1700px')}; }
-  .off { margin-left: ${pick(0, 3)}px; }
-  h2 { font-size: 16px; margin: ${pick('24px 0 8px', '2px 0 24px')}; }
-  .reveal { ${pick('', 'opacity: 0; animation: show 0.05s forwards;')} }
-  .note { box-sizing: border-box; width: 300px; font: inherit; padding: 8px; ${pick('border: 1px solid #767676;', 'border: 0; background: transparent;')} }
-  .pair { display: flex; align-items: center; width: 300px; ${pick('gap: 8px;', 'justify-content: space-between;')} }
-  .groups > div { margin: ${pick('16px 0', '2px 0')}; }
-  .groups p { margin: ${pick('4px 0', '12px 0')}; }
-  .tickrow { position: absolute; top: 0; right: 16px; display: flex; align-items: center; gap: 8px; min-height: ${pick(44, 20)}px; }
-  .tip { display: inline-block; padding: 2px 8px; border: 1px solid #888; font-size: ${pick(12, 15)}px; }
+  .card { border: 1px solid #888; border-radius: 8px; padding: ${v(12, 2)}px; width: 300px; min-height: 60px; ${v('', 'box-shadow: 0 2px 4px #0004;')} }
+  .fine { font-size: ${v(12, 9)}px; }
+  .long { width: 90px; border: 1px solid #888; padding: 8px; ${v('overflow-wrap: anywhere;', 'white-space: nowrap;')} }
+  .wide { width: ${v('auto', '1700px')}; }
+  .off { margin-left: ${v(0, 3)}px; }
+  h2 { font-size: 16px; margin: ${v('24px 0 8px', '2px 0 24px')}; }
+  .reveal { ${v('', 'opacity: 0; animation: show 0.05s forwards;')} }
+  .note { box-sizing: border-box; width: 300px; font: inherit; padding: 8px; ${v('border: 1px solid #767676;', 'border: 0; background: transparent;')} }
+  .pair { display: flex; align-items: center; width: 300px; ${v('gap: 8px;', 'justify-content: space-between;')} }
+  .groups > div { margin: ${v('16px 0', '2px 0')}; }
+  .groups p { margin: ${v('4px 0', '12px 0')}; }
+  .tickrow { position: absolute; top: 0; right: 16px; display: flex; align-items: center; gap: 8px; min-height: ${v(28, 20)}px; }
+  .x { position: relative; box-sizing: border-box; width: ${v(24, 16)}px; height: ${v(24, 16)}px; padding: 0; border: 1px solid #888; }
+  ${v('', '.x::after { content: ""; position: absolute; inset: -4px; }')}
+  .tip { display: inline-block; padding: 2px 8px; border: 1px solid #888; font-size: ${v(12, 15)}px; }
   .heads { position: absolute; top: 60px; right: 16px; width: 280px; }
-  .head { display: flex; align-items: ${pick('flex-start', 'center')}; gap: 8px; margin-bottom: 16px; }
+  .head { display: flex; align-items: ${v('flex-start', 'center')}; gap: 8px; margin-bottom: 16px; }
   .head > span, .head > b { line-height: 20px; white-space: nowrap; }
   .head .title { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .ico { display: flex; align-items: center; height: 20px; }
   .who { display: flex; align-items: center; gap: 8px; }
   .face { width: 32px; height: 32px; border-radius: 50%; background: #999; flex: none; }
-  ${pick('p { text-wrap: pretty; }', '')}
+  .ralign { display: flex; flex-direction: column; align-items: flex-end; }
+  .ralign > span { display: block; height: 20px; text-align: right; }
+  .facts { margin: 0; }
+  .facts > div { padding: 12px 0; margin: 0; }
+  .facts dt, .facts dd { margin: 0; }
+  .facts dd { margin-top: 4px; }
+  .grid { font-size: 12px; border-collapse: collapse; margin-top: 8px; }
+  .grid td { padding: 4px 8px; }
+  .tag { display: inline-block; padding: 0 8px; border: 1px solid #888; font-size: 11px; }
+  ${v('p { text-wrap: pretty; }')}
   @keyframes show { to { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .reveal { animation: none; } }
-  @media (pointer: coarse) { .btn, .note { ${pick('min-height: 44px; font-size: 16px;', '')} } }
+  @media (pointer: coarse) { ${v('input.btn, .note { font-size: 16px; }', '.btn { min-height: 44px; }')} }
 </style>
 <div class="rail">side bar</div>
-<div class="main"><input class="box btn" placeholder="main control"><button class="btn btn--primary">Send</button>${pick('<button class="btn">Save</button>', '<button class="btn btn--primary">Save</button>')}</div>
+<div class="main"><input class="box btn" placeholder="main control"><button class="btn btn--primary">Send</button>${v('<button class="btn">Save</button>', '<button class="btn btn--primary">Save</button>')}<button class="x" aria-label="Close"></button></div>
 <div class="stage"><span class="dot"></span><b class="name">Topic</b></div>
-<div class="wide"><p>Intro text of the section.</p><h2>A heading</h2><p class="off">Text under the heading${pick('', ' \u{1F680}')}.</p><p>${pick('It doesn’t open “here”', 'It doesn\'t open "here"')}; <code>"code" keeps its quotes</code></p></div>
-<div class="card"><span class="fine">Fine print in a card</span>${pick('', '<div class="card">a card in a card</div>')}</div>
+<div class="wide"><p>Intro text of the section.</p><h2>A heading</h2><p class="off">Text under the heading${v('', ' \u{1F680}')}.</p><p>${v('It doesn’t open “here”', 'It doesn\'t open "here"')}; <code>"code" keeps its quotes</code></p></div>
+<div class="card"><span class="fine">Fine print in a card</span>${v('', '<div class="card">a card in a card</div>')}</div>
 <div class="long">Averyveryverylongwordwithoutspaces</div>
 <textarea class="note" aria-label="A note" autofocus></textarea>
 <div class="pair"><input type="checkbox" id="keep" aria-label="Keep me signed in"><span>Keep me signed in</span></div>
@@ -763,8 +912,15 @@ const selfPage = (ok, pick = (kept, broken) => (ok ? kept : broken)) => 'data:te
   <div class="head"><span class="ico"><svg width="14" height="14" aria-hidden="true"><rect width="14" height="14"/></svg></span><b>Edited</b><span class="title">themes/plain/panels/side-menu-entries.css and two more</span><span>by Ana</span><span>0 s</span></div>
   <div class="head"><span class="ico"><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="7"/></svg></span><span class="title">A long step title that wraps over three lines in this narrow card</span></div>
   <div class="who"><span class="face"></span><div><div>Ana Lopes</div><div>Last seen this week</div></div></div>
+  <div class="ralign"><span style="width: 100px">Terms</span><span style="width: 104px">Privacy</span></div>
+  <dl class="facts"><div><dt>Candles</dt><dd>1,440</dd></div><div><dt>Layers</dt><dd>20</dd></div></dl>
+  <p style="margin: 0; font-size: 12px; color: #595959">No open chats yet</p>
+  <footer><p style="margin: 0; font-size: 12px">© 2026 Example</p></footer>
+  <button class="btn" style="font-size: 16px"><span style="font-size: 14px">Chats</span> <span style="font-size: 12px">3</span></button>
+  <table class="grid"><tr><td>Grant</td><td>€ 20.000</td><td><span style="font-size: ${v(12, 11)}px">+2,6%</span></td></tr><tr><td>Year 1</td><td>€ 27.062</td><td><span class="tag">Vested</span></td></tr></table>
 </div>
 <p class="reveal">${'This paragraph is revealed by an animation and must stay readable without it. '.repeat(6)}</p>`);
+};
 
 const SELF_FAILS = ['primary', 'label', 'page-scroll', 'first-screen', 'touch', ...LINT_FAILS, 'motion-hides', 'zoom-reflow'];
 // first-line is both: the header with marks fails, the header with only an icon is listed, and the
@@ -776,7 +932,9 @@ const notCaught = (rules, found) => rules.filter((r) => !found.some((p) => p.sta
 async function selfTest(o) {
   const view = (ok) => ({ name: ok ? 'kept' : 'broken', url: selfPage(ok), ready: '.main', main: '.main', fill: true, labels: '.name', marks: '.dot', probe: false });
   const probeView = (ok) => ({ name: ok ? 'kept tokens' : 'broken tokens', url: probePage(ok), ready: '.main', probeOnly: true });
-  // .tick: a check box in a 44px label row on the kept page (its label is the target), a 20px one on the broken page.
+  // .tick: a check box in a 28px label row on the kept page (its label is the target), a 20px one on
+  // the broken page. The broken page also has a 16px close button with an invisible 24px ::after and
+  // buttons that grow to 44px on touch: each one alone fails [touch] (check-design-rules.test.mjs).
   const cfg = { ...DEFAULTS, wait: 250, probe: true, controls: `${DEFAULTS.controls}, .tick`, views: [view(false), view(true), probeView(false), probeView(true)] };
   const { problems, judge } = await withBrowser(o, cfg, (page) => run(page, cfg));
   const missed = [...notCaught(SELF_FAILS, problems), ...notCaught(SELF_JUDGED, judge)];
@@ -786,10 +944,13 @@ async function selfTest(o) {
   process.exit(good ? 0 : 1);
 }
 
+/** A config with every key it leaves out set to its default. */
+export const withDefaults = (cfg) => ({ ...DEFAULTS, ...cfg });
+
 /** The config with its defaults; exits 2 (setup) when there is none or it lists no views. */
 function loadConfig(o) {
   if (!o.config) { console.error('Give --config <design-check.json> (or --self-test).'); process.exit(2); }
-  const cfg = { ...DEFAULTS, ...JSON.parse(readFileSync(o.config, 'utf8')) };
+  const cfg = withDefaults(JSON.parse(readFileSync(o.config, 'utf8')));
   if (!cfg.views.length) { console.error('The config lists no views: nothing would be checked.'); process.exit(2); }
   return cfg;
 }
@@ -802,31 +963,31 @@ export function visitedLine(views) {
 
 const indented = (lines) => lines.map((l) => '  ' + l).join('\n');
 
-/** The config with the run's options on it: --probe, and --shots <dir> (made when missing). */
-function withOptions(o, cfg) {
+/** The config with the command line's --probe and --shots applied (the shots folder is made). */
+function runConfig(o) {
+  const cfg = loadConfig(o);
   if (o.probe) cfg.probe = true;
   if (o.shots) { cfg.shots = resolve(o.shots); mkdirSync(cfg.shots, { recursive: true }); }
   return cfg;
 }
 
-/** Prints what was waived, what a person judges and the views visited; true when a rule is broken
- *  (with --strict, also when anything is left to judge), after listing the broken ones. */
+/** Prints the waived rules, the lines for a person to judge and the views visited; true when it fails
+ *  (a broken rule, or with --strict a line to judge). */
 function report(o, cfg, result) {
   const waived = applyWaivers(cfg, result);
   if (waived.length) console.log('Waived, with the reason given:\n' + indented(waived));
-  if (result.judge.length) console.log(`For a person to judge (${result.judge.length}; not failures${o.strict ? ', but --strict' : ''}):\n` + indented(result.judge));
+  const strictNote = o.strict ? ', but --strict' : '';
+  if (result.judge.length) console.log(`For a person to judge (${result.judge.length}; not failures${strictNote}):\n` + indented(result.judge));
   console.log(`Views visited: ${visitedLine(cfg.views)}. Anything else is not checked.`);
-  const broken = Boolean(result.problems.length || (o.strict && result.judge.length));
-  if (broken) console.log('Design rules broken:\n' + result.problems.join('\n'));
-  return broken;
+  return result.problems.length > 0 || (o.strict && result.judge.length > 0);
 }
 
 async function main() {
   const o = parseArgs(process.argv.slice(2));
   if (o.selfTest) return selfTest(o);
-  const cfg = withOptions(o, loadConfig(o));
+  const cfg = runConfig(o);
   const result = await withBrowser(o, cfg, (page) => run(page, cfg));
-  if (report(o, cfg, result)) process.exit(1);
+  if (report(o, cfg, result)) { console.log('Design rules broken:\n' + result.problems.join('\n')); process.exit(1); }
   console.log(`OK: ${result.checks} rendered design checks over ${cfg.views.length} view(s), none broken.`);
   process.exit(0); // the browser's debug socket would keep the process alive after a pass
 }

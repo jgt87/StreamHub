@@ -39,7 +39,10 @@ export function Drawer({ open, onClose, title, children, actions }: { open: bool
           Close
         </button>
       </div>
-      <div className="kit-drawer__body">{children}</div>
+      {/* The body scrolls: as a named, focusable region the keyboard can scroll it when it holds no control (WCAG 2.1.1). */}
+      <div aria-labelledby={titleId} className="kit-drawer__body" role="region" tabIndex={0}>
+        {children}
+      </div>
       {actions ? <div className="kit-drawer__actions">{actions}</div> : null}
     </dialog>
   );

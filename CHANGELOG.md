@@ -4,6 +4,18 @@ All notable changes to StreamHub are listed here, newest first.
 
 ## [Unreleased]
 
+## [v0.1.175] - 2026-12-14
+
+### Fixed
+
+- Cancelled tasks stay cancelled even after they disappear from the run history.
+- Waiting tasks survive a restart even when more than 100 tasks are queued. The history limit applies only to finished runs.
+- If a scheduled task cannot enter the queue, StreamHub tries again on the next schedule check. One-time schedules stay enabled until submission succeeds.
+
+### Changed
+
+- Updated the shared UI controls and typography.
+
 ## [v0.1.174] - 2026-12-01
 
 ### Fixed

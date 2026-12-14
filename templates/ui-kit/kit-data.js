@@ -136,10 +136,14 @@
     if (m[2] !== ".") g.dots = false;
   }
 
-  function guessValue(g, v) {
+  function guessNumber(g, v) {
     if (g.dot && !DOT.test(v)) g.dot = false;
     if (g.comma && !COMMA.test(v)) g.comma = false;
     if (/^[-+]?0\d/.test(v)) { g.dot = false; g.comma = false; }   // a leading zero is a code: text
+  }
+
+  function guessValue(g, v) {
+    guessNumber(g, v);
     if (g.bool && !/^(true|false)$/i.test(v)) g.bool = false;
     if (g.iso && !ISO.test(v)) g.iso = false;
     if (g.dmy) guessDmy(g, v);
@@ -158,7 +162,13 @@
     if (!vals.length) return { type: "text" };
     var g = newGuess();
     for (var i = 0; i < vals.length && anyTypeLeft(g); i++) guessValue(g, vals[i]);
+    // Both decimal marks still fit (whole numbers only): a semicolon file uses the decimal comma.
     if (g.dot && g.comma) { if (delimiter === ";") g.dot = false; else g.comma = false; }
+    return guessedType(g);
+  }
+
+  // The type the values left: a number, a boolean, an ISO date, a day/month date, else text.
+  function guessedType(g) {
     if (g.dot) return { type: "number", decimal: "." };
     if (g.comma) return { type: "number", decimal: "," };
     if (g.bool) return { type: "boolean" };

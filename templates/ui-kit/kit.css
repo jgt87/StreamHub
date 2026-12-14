@@ -41,7 +41,8 @@ html:has(> body.kit-page) { scrollbar-width: thin; scrollbar-color: var(--kit-sc
 .kit-h3 { font-size: var(--kit-text-md); font-weight: 600; margin: var(--kit-space-4) 0 var(--kit-space-2); color: var(--kit-title); }
 .kit-muted { color: var(--kit-text-muted); }
 .kit-small { font-size: var(--kit-text-sm); }
-.kit-mono { font-family: var(--kit-font-mono); font-size: 0.92em; }
+.kit-mono, code, pre { font-size: inherit; }
+.kit-mono { font-family: var(--kit-font-mono); }
 /* Headings wrap into even lines; prose avoids a lone last word. */
 .kit-h1, .kit-h2, .kit-h3, .kit-band__title, .kit-panel__title { text-wrap: balance; }
 .kit-prose p { text-wrap: pretty; }
@@ -193,32 +194,85 @@ html:has(> body.kit-page) { scrollbar-width: thin; scrollbar-color: var(--kit-sc
 @media (hover: hover) and (pointer: fine) { .kit-tab:hover { color: var(--kit-text); } }
 .kit-tab:focus-visible, .kit-segmented button:focus-visible, .kit-nav__item:focus-visible { outline: none; box-shadow: inset var(--kit-focus); }
 .kit-tab[aria-selected="true"] { color: var(--kit-text); border-bottom-color: var(--kit-accent); font-weight: 600; }
+/* Segmented choice: a group of aria-pressed buttons (plain pages), or a radiogroup of role="radio"
+   segments with aria-checked (the React part). */
 .kit-segmented { display: inline-flex; flex-wrap: wrap; max-width: 100%; align-self: flex-start; border: 1px solid var(--kit-border-strong); border-radius: var(--kit-radius); padding: 2px; gap: 2px; }
 .kit-segmented button {
   border: 0; background: none; border-radius: calc(var(--kit-radius) - 2px);
   padding: var(--kit-space-1) var(--kit-space-3); font: inherit; font-size: var(--kit-text-sm); color: var(--kit-text-muted); cursor: pointer;
 }
-.kit-segmented button[aria-pressed="true"] { background: var(--kit-accent-soft); color: var(--kit-text); font-weight: 600; }
+.kit-segmented button[aria-pressed="true"], .kit-segmented button[aria-checked="true"] { background: var(--kit-accent-soft); color: var(--kit-text); font-weight: 600; }
+/* The radiogroup is the control height (--kit-control-h, 32px by default) with its 1px edge and 2px
+   padding inside it; labels stay on one line. The older group markup keeps its own size. */
+.kit-segmented[role="radiogroup"] { box-sizing: border-box; min-height: var(--kit-control-h, 2rem); }
+.kit-segmented[role="radiogroup"] > button { min-height: calc(var(--kit-control-h, 2rem) - 6px); padding: 0 var(--kit-space-3); line-height: 1.2; white-space: nowrap; }
+.kit-segmented button[role="radio"][aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 
-/* Side navigation */
-.kit-nav { display: flex; flex-direction: column; gap: 2px; }
+/* Side navigation. Rows share one inline padding and a 16px icon column, so every label starts at
+   --kit-nav-indent; a section's links indent by that much, which puts their icons under the section's
+   label (one level, as nav patterns with categories do). */
+.kit-nav { --kit-nav-indent: calc(var(--kit-space-3) + 16px + var(--kit-space-2)); display: flex; flex-direction: column; gap: 2px; }
 .kit-nav__item {
-  display: block; padding: var(--kit-space-2) var(--kit-space-3); border-radius: var(--kit-radius);
-  color: var(--kit-text-muted); text-decoration: none; font-size: var(--kit-text-sm);
+  display: flex; align-items: center; gap: var(--kit-space-2); min-width: 0; padding: var(--kit-space-2) var(--kit-space-3); border-radius: var(--kit-radius);
+  color: var(--kit-text-muted); text-decoration: none; font-size: var(--kit-text-sm); white-space: nowrap;
 }
-@media (hover: hover) and (pointer: fine) { .kit-nav__item:hover { background: var(--kit-surface-2); color: var(--kit-text); } }
+.kit-nav__item > span:first-child:not(:only-child), .kit-nav__heading > span:first-child { flex: 0 0 16px; display: inline-flex; }
+.kit-nav__item svg, .kit-nav__heading svg { width: 16px; height: 16px; }
+@media (hover: hover) and (pointer: fine) { .kit-nav__item:hover:not([aria-current="page"]) { background: var(--kit-surface-2); color: var(--kit-text); } }
 .kit-nav__item[aria-current="page"] { background: var(--kit-accent-soft); color: var(--kit-text); font-weight: 600; }
+/* Sections: a row like a link (icon, label, chevron at the end) that folds its links; a divider and
+   12px above each section, more than the 2px between rows, so a section reads as one group. */
+.kit-nav__section { display: flex; flex-direction: column; gap: 2px; margin-top: var(--kit-space-2); padding-top: var(--kit-space-2); border-top: 1px solid var(--kit-border); }
+.kit-nav__heading {
+  display: flex; align-items: center; gap: var(--kit-space-2); width: 100%; padding: var(--kit-space-2) var(--kit-space-3);
+  border: 0; border-radius: var(--kit-radius); background: transparent; color: var(--kit-text);
+  font: inherit; font-size: var(--kit-text-sm); font-weight: 600; text-align: left; white-space: nowrap; cursor: pointer;
+}
+.kit-nav__chevron { display: inline-flex; margin-left: auto; color: var(--kit-text-muted); transition: transform 120ms ease-out; }
+.kit-nav__chevron svg { width: 14px; height: 14px; }
+.kit-nav__heading[aria-expanded="false"] .kit-nav__chevron { transform: rotate(-90deg); }
+@media (hover: hover) and (pointer: fine) { .kit-nav__heading:hover { background: var(--kit-surface-2); } }
+.kit-nav__heading:focus-visible { outline: none; box-shadow: inset var(--kit-focus); }
+.kit-nav__links { display: flex; flex-direction: column; gap: 2px; }
+.kit-nav__links[hidden] { display: none; }
+.kit-nav__part { display: flex; flex-direction: column; gap: 2px; }
+.kit-nav__links .kit-nav__item { padding-left: var(--kit-nav-indent); }
+/* Subsections: a 1px rail under the section icon's centre (the icon column starts at --kit-space-3
+   and is 16px wide) holds each subsection: a fold button (chevron, name, a count while folded), then
+   its links, whose icons line up under the name. The current link marks the rail with a 2px bar.
+   design: the rail and the bar join the rows to their section without a second heading level. */
+.kit-nav__part--rail { margin: var(--kit-space-1) 0 0 calc(var(--kit-space-3) + 8px - 1px); border-left: 1px solid var(--kit-border); }
+.kit-nav__subtoggle {
+  display: flex; align-items: center; gap: var(--kit-space-1); width: calc(100% + 1px); min-height: 28px; margin-left: -1px;
+  padding: 0 var(--kit-space-3) 0 var(--kit-space-2); border: 0; border-radius: 0 var(--kit-radius) var(--kit-radius) 0;
+  background: transparent; color: var(--kit-text-muted); font: inherit; font-size: var(--kit-text-sm); font-weight: 600; text-align: left; white-space: nowrap; cursor: pointer;
+}
+.kit-nav__subtoggle .kit-nav__chevron { margin-left: 0; }
+.kit-nav__subtoggle[aria-expanded="false"] .kit-nav__chevron { transform: rotate(-90deg); }
+@media (hover: hover) and (pointer: fine) { .kit-nav__subtoggle:hover { background: var(--kit-surface-2); color: var(--kit-text); } }
+.kit-nav__subtoggle:focus-visible { outline: none; box-shadow: inset var(--kit-focus); }
+.kit-nav__count {
+  margin-left: auto; min-width: 20px; padding: 0 var(--kit-space-1); box-sizing: border-box; border-radius: var(--kit-radius-full);
+  background: var(--kit-surface-2); color: var(--kit-text-muted); font-size: var(--kit-text-xs); line-height: 20px; text-align: center; font-variant-numeric: tabular-nums;
+}
+/* The links box sits on the rail like the fold button above it, so their left edges align. */
+.kit-nav__part--rail .kit-nav__links { margin-left: -1px; }
+.kit-nav__part--rail .kit-nav__item { padding-left: calc(var(--kit-space-2) + 16px + var(--kit-space-1)); border-radius: 0 var(--kit-radius) var(--kit-radius) 0; }
+.kit-nav__part--rail .kit-nav__item[aria-current="page"] { box-shadow: inset 2px 0 0 var(--kit-text); }
 
 /* Table */
 .kit-table-wrap { overflow-x: auto; border: 1px solid var(--kit-border); border-radius: var(--kit-radius-lg); background: var(--kit-surface); }
 /* A long table that scrolls in its own box with the header row kept in view (--kit-table-height). */
-.kit-table-wrap--scroll { max-height: var(--kit-table-height, 70vh); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+/* design: no stable scrollbar gutter here (docs/17 asks one on panels): with a classic scroll bar the
+   gutter is empty space, so the header fill and row colours stopped short of the right edge; the
+   columns re-fit once when the table starts to scroll. */
+.kit-table-wrap--scroll { max-height: var(--kit-table-height, 70vh); overflow: auto; overscroll-behavior: contain; }
 .kit-table-wrap--scroll .kit-table thead th { position: sticky; top: 0; z-index: 1; }
-.kit-table { width: 100%; border-collapse: collapse; font-size: var(--kit-text-sm); }
+.kit-table { width: 100%; border-collapse: collapse; font-size: var(--kit-text-xs); }
 /* Header row: one fill, titles left (numeric columns right, like their cells), the sort arrow always
    after the title. Alignment comes from kit-num on the th and its cells, never from a style. */
 .kit-table th {
-  text-align: left; vertical-align: middle; font-weight: 600; color: var(--kit-text-muted); font-size: var(--kit-text-sm);
+  text-align: left; vertical-align: middle; font-weight: 600; color: var(--kit-text-muted); font-size: var(--kit-text-xs);
   background: var(--kit-surface-2);
 }
 .kit-table th, .kit-table td { padding: var(--kit-space-2) var(--kit-space-3); border-bottom: 1px solid var(--kit-border); }
@@ -246,6 +300,8 @@ html:has(> body.kit-page) { scrollbar-width: thin; scrollbar-color: var(--kit-sc
 .kit-table th[aria-sort="ascending"] .kit-table__sort::after { opacity: 1; background: var(--kit-accent); -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14'%3E%3Cpath d='M5 3 9.5 9.5H.5z'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14'%3E%3Cpath d='M5 3 9.5 9.5H.5z'/%3E%3C/svg%3E"); }
 .kit-table th[aria-sort="descending"] .kit-table__sort::after { opacity: 1; background: var(--kit-accent); -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14'%3E%3Cpath d='M5 11 .5 4.5h9z'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14'%3E%3Cpath d='M5 11 .5 4.5h9z'/%3E%3C/svg%3E"); }
 .kit-table th.kit-num .kit-table__sort { justify-content: flex-end; }
+/* A sort button that draws its own arrow (an SVG icon after the title, as React projects do) gets no drawn mark. */
+.kit-table__sort:has(svg)::after { content: none; }
 /* Pages under a table (kit.js, data-kit-pages="N"). */
 .kit-pager { display: flex; align-items: center; justify-content: flex-end; gap: var(--kit-space-2); padding-top: var(--kit-space-2); }
 .kit-pager__info { font-size: var(--kit-text-sm); color: var(--kit-text-muted); font-variant-numeric: tabular-nums; }
@@ -305,9 +361,18 @@ html:has(> body.kit-page) { scrollbar-width: thin; scrollbar-color: var(--kit-sc
 .kit-dialog__actions { display: flex; justify-content: flex-end; gap: var(--kit-space-2); margin-top: var(--kit-space-5); }
 /* Command palette (Ctrl+K): <dialog class="kit-dialog kit-palette" data-kit-palette aria-label="Commands"> with
    a kit-input-icon field, a kit-search__list of kit-search__item rows and a kit-empty (kit.js). It keeps the
-   dialog's width and stays at the top while the list gets shorter; the list scrolls inside it. */
-.kit-palette { width: min(520px, 92vw); box-sizing: border-box; margin-top: var(--kit-space-7); }
-.kit-palette .kit-search__list { max-height: 240px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; box-shadow: none; }
+   dialog's width and stays at the top while the list gets shorter. The panel scrolls as a whole with the
+   search field pinned (sticky, at the panel's top edge over its padding), so the list never scrolls alone
+   under a fixed field (docs/17 §6, 13 Dec 2026); scroll-padding keeps the active row out from under it. */
+.kit-palette {
+  width: min(520px, 92vw); box-sizing: border-box; margin-top: var(--kit-space-7);
+  max-height: calc(100dvh - 2 * var(--kit-space-7)); overflow-y: auto; scrollbar-gutter: stable; scroll-padding-top: 4rem;
+}
+.kit-palette .kit-input-icon {
+  position: sticky; top: calc(-1 * var(--kit-space-5)); z-index: 1; background: var(--kit-surface);
+  margin: calc(-1 * var(--kit-space-5)) calc(-1 * var(--kit-space-5)) 0; padding: var(--kit-space-5) var(--kit-space-5) var(--kit-space-2);
+}
+.kit-palette .kit-search__list { max-height: none; overflow: visible; box-shadow: none; }
 
 /* Icons (kit-icons.js, Lucide): <span data-kit-icon="NAME" aria-hidden="true"></span>, in the text colour. */
 [data-kit-icon] { display: inline-flex; align-items: center; justify-content: center; line-height: 0; vertical-align: -0.2em; color: var(--kit-icon); }
@@ -416,6 +481,9 @@ html:has(> body.kit-page) { scrollbar-width: thin; scrollbar-color: var(--kit-sc
    --bad for what it means (up is not always good). The arrow is drawn; the text says the change. */
 .kit-trend { display: inline-flex; align-items: center; gap: 0.25em; font-size: var(--kit-text-xs); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--kit-text-muted); }
 .kit-trend::before { font-size: 0.8em; }
+/* In a table the trend has its cell's size: all plain text in a table's body cells has one size
+   (docs/19 §5; a 12px change column in a 14px table, finance tracker, 2 Dec 2026). */
+.kit-table .kit-trend { font-size: inherit; }
 .kit-trend--up::before { content: "\25B2"; }
 .kit-trend--down::before { content: "\25BC"; }
 .kit-trend--flat::before { content: "\2013"; }
@@ -586,6 +654,10 @@ html:has(> body.kit-page) { scrollbar-width: thin; scrollbar-color: var(--kit-sc
 .kit-shell__nav { padding: var(--kit-space-4); border-right: 1px solid var(--kit-border); background: var(--kit-surface); align-self: start; position: sticky; top: 0; }
 .kit-shell__main { min-width: 0; }
 .kit-shell__menu { display: none; }
+/* A footer at the end of the navigation (settings, the account): <div class="kit-shell__nav-foot">.
+   The navigation then runs the full height and the footer stays in view at the bottom of the window. */
+.kit-shell__nav:has(> .kit-shell__nav-foot) { align-self: stretch; position: static; }
+.kit-shell__nav-foot { margin-top: auto; position: sticky; bottom: 0; padding-top: var(--kit-space-3); border-top: 1px solid var(--kit-border); background: var(--kit-surface); }
 @media (max-width: 860px) {
   .kit-shell { grid-template-columns: minmax(0, 1fr); }
   .kit-shell__menu { display: inline-flex; }
@@ -733,7 +805,7 @@ a.kit-list__item:focus-visible, button.kit-list__item:focus-visible { outline: n
    <span class="kit-dot kit-dot--ok"></span>; text cut with an ellipsis: kit-truncate (give the box a width);
    text only for screen readers: kit-sr-only; a skip link as the first thing in the body: <a class="kit-skip" href="#main">;
    the page's end: <footer class="kit-footer">. */
-.kit-code { display: block; margin: 0; padding: var(--kit-space-3) var(--kit-space-4); background: var(--kit-surface-2); border: 1px solid var(--kit-border); border-radius: var(--kit-radius); font-family: var(--kit-font-mono); font-size: var(--kit-text-sm); line-height: 1.5; overflow: auto; white-space: pre; color: var(--kit-text); }
+.kit-code { display: block; margin: 0; padding: var(--kit-space-3) var(--kit-space-4); background: var(--kit-surface-2); border: 1px solid var(--kit-border); border-radius: var(--kit-radius); font-family: var(--kit-font-mono); font-size: inherit; line-height: 1.5; overflow: auto; white-space: pre; color: var(--kit-text); }
 .kit-page mark, .kit-mark { background: var(--kit-warn-soft); color: inherit; border-radius: var(--kit-radius-sm); padding: 0 2px; }
 .kit-media { display: block; max-width: 100%; height: auto; border-radius: var(--kit-radius); }
 .kit-caption { font-size: var(--kit-text-xs); color: var(--kit-text-muted); margin-top: var(--kit-space-1); }
@@ -757,7 +829,7 @@ a.kit-list__item:focus-visible, button.kit-list__item:focus-visible { outline: n
   [class*="kit-"]:focus-visible, .kit-input:focus, .kit-select:focus, .kit-textarea:focus, .kit-skip:focus, .kit-check input:focus-visible, .kit-switch input:focus-visible + .kit-switch__track, .kit-tags:focus-within, .kit-composer:focus-within, .kit-drop:focus-within { outline: 2px solid CanvasText !important; outline-offset: 2px; }
   .kit-progress__bar, .kit-switch__track, .kit-slider-range__fill, .kit-barlist__fill, .kit-chart__bar, .kit-chart__arc, .kit-chart__path, .kit-chart__cell, .kit-chart__dot, .kit-chart__point, .kit-chart__swatch { forced-color-adjust: none; }
   /* A state shown only by a fill (on, picked, current) would vanish: an outline in the text colour marks it. */
-  .kit-btn[aria-pressed="true"], .kit-segmented button[aria-pressed="true"], .kit-iconbar__item[aria-pressed="true"], .kit-tab[aria-selected="true"],
+  .kit-btn[aria-pressed="true"], .kit-segmented button[aria-pressed="true"], .kit-segmented button[aria-checked="true"], .kit-iconbar__item[aria-pressed="true"], .kit-tab[aria-selected="true"],
   .kit-tree li[aria-selected="true"] > .kit-tree__row, .kit-nav [aria-current], .kit-table tbody tr[aria-selected="true"] { outline: 2px solid CanvasText; outline-offset: -2px; }
   .kit-calendar__day[aria-selected="true"], .kit-calendar__day[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   .kit-switch input:checked + .kit-switch__track { background: Highlight; }
@@ -960,7 +1032,7 @@ button.kit-select::after { content: ""; flex: 0 0 auto; width: 0.4em; height: 0.
 .kit-drop {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--kit-space-2);
   padding: var(--kit-space-6) var(--kit-space-4); text-align: center; cursor: pointer;
-  border: 1px dashed var(--kit-border-strong); border-radius: var(--kit-radius-lg);
+  border: 2px dashed var(--kit-border-strong); border-radius: var(--kit-radius-lg);
   background: var(--kit-surface); color: var(--kit-text-muted); font-size: var(--kit-text-sm);
   transition: border-color var(--kit-speed) ease-out, background var(--kit-speed) ease-out;
 }
@@ -997,7 +1069,7 @@ button.kit-select::after { content: ""; flex: 0 0 auto; width: 0.4em; height: 0.
   transition: transform var(--kit-speed-slow) var(--kit-ease-in-out, cubic-bezier(0.65, 0, 0.35, 1));
 }
 .kit-segmented--animated button { position: relative; z-index: 1; }
-.kit-segmented--animated button[aria-pressed="true"] { background: none; }
+.kit-segmented--animated button[aria-pressed="true"], .kit-segmented--animated button[aria-checked="true"] { background: none; }
 .kit-segmented__indicator {
   position: absolute; top: 2px; bottom: 2px; left: 0; width: 0; border-radius: calc(var(--kit-radius) - 2px);
   background: var(--kit-accent-soft);
@@ -1025,9 +1097,38 @@ button.kit-select::after { content: ""; flex: 0 0 auto; width: 0.4em; height: 0.
 .kit-composer__actions { display: flex; align-items: center; gap: var(--kit-space-2); padding: var(--kit-space-2); border-top: 1px solid var(--kit-border); }
 .kit-composer__actions .kit-toolbar__spacer { flex: 1; }
 
-/* Switch (adapted from an open-source component library, MIT; toned down): <label class="kit-switch"><input type="checkbox" role="switch">
+/* Switch (adapted from an open-source component library, MIT; toned down). The row is the target: a click on
+   it flips the switch (the React part does this), and the switch stays drawn 36×20:
+   <div class="kit-switch-row"><span class="kit-switch-row__text" id="sw-1">Email me a copy</span>
+   <button class="kit-switch" type="button" role="switch" aria-checked="true" aria-labelledby="sw-1"></button></div> */
+.kit-switch-row { display: flex; align-items: center; gap: var(--kit-space-3); min-height: var(--kit-control-h, 2rem); cursor: pointer; font-size: var(--kit-text-sm); color: var(--kit-text); }
+.kit-switch-row__text { flex: 1; min-width: 0; }
+.kit-switch-row:has(> button.kit-switch[aria-disabled="true"]) { cursor: not-allowed; }
+.kit-switch-row:has(> button.kit-switch[aria-busy="true"]) { cursor: progress; }
+button.kit-switch {
+  position: relative; flex: none; box-sizing: border-box; width: 36px; height: 20px; padding: 0; margin: 0; border: 0;
+  border-radius: var(--kit-radius-full); background: var(--kit-border-strong); cursor: pointer; transition: background var(--kit-speed) ease-out;
+}
+button.kit-switch::before {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: var(--kit-radius-full);
+  background: var(--kit-surface); transition: transform var(--kit-speed) var(--kit-ease-in-out, cubic-bezier(0.65, 0, 0.35, 1));
+}
+button.kit-switch[aria-checked="true"] { background: var(--kit-accent); }
+button.kit-switch[aria-checked="true"]::before { transform: translateX(16px); }
+[dir="rtl"] button.kit-switch::before { left: auto; right: 2px; }
+[dir="rtl"] button.kit-switch[aria-checked="true"]::before { transform: translateX(-16px); }
+button.kit-switch:focus-visible { outline: none; box-shadow: var(--kit-focus); }
+button.kit-switch[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+button.kit-switch[aria-busy="true"] { opacity: 0.7; cursor: progress; }
+@media (prefers-reduced-motion: reduce) { button.kit-switch, button.kit-switch::before { transition: none; } }
+@media (forced-colors: active) {
+  button.kit-switch { forced-color-adjust: none; border: 1px solid CanvasText; background: Canvas; }
+  button.kit-switch::before { background: CanvasText; top: 1px; left: 1px; }
+  button.kit-switch[aria-checked="true"] { background: Highlight; }
+}
+/* The older markup, still used by plain pages: <label class="kit-switch"><input type="checkbox" role="switch">
    <span class="kit-switch__track" aria-hidden="true"></span>Email me a copy</label> */
-.kit-switch { display: inline-flex; align-items: center; gap: var(--kit-space-2); cursor: pointer; font-size: var(--kit-text-sm); color: var(--kit-text); }
+label.kit-switch { display: inline-flex; align-items: center; gap: var(--kit-space-2); cursor: pointer; font-size: var(--kit-text-sm); color: var(--kit-text); }
 .kit-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .kit-switch__track { position: relative; width: 2.25rem; height: 1.25rem; border-radius: var(--kit-radius-full); background: var(--kit-border-strong); transition: background var(--kit-speed) ease-out; flex: 0 0 auto; }
 .kit-switch__track::after { content: ""; position: absolute; top: 2px; left: 2px; width: calc(1.25rem - 4px); height: calc(1.25rem - 4px); border-radius: var(--kit-radius-full); background: var(--kit-surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform var(--kit-speed) var(--kit-ease-in-out, cubic-bezier(0.65, 0, 0.35, 1)); }

@@ -23,12 +23,20 @@ function auditList(env = process.env) {
 // A working-tree file with plain LF or CRLF endings other than its eol attribute asks for.
 const differs = (work, want) => Boolean(want) && (work === 'lf' || work === 'crlf') && work !== want;
 
+/** One `git ls-files --eol` line as { index, work, attr, file }; null for a binary (-text) file or a
+ *  line that is not one. */
+function eolEntry(line) {
+  const m = line.match(/^i\/(\S*)\s+w\/(\S*)\s+attr\/(.*?)\t(.*)$/);
+  if (!m) return null;
+  const [, index, work, attr, file] = m;
+  return index === '-text' || attr.includes('-text') ? null : { index, work, attr, file };
+}
+
 /** The problems of one `git ls-files --eol` line; binary (-text) files have none. */
 function lineProblems(line, strict) {
-  const m = line.match(/^i\/(\S*)\s+w\/(\S*)\s+attr\/(.*?)\t(.*)$/);
-  if (!m) return [];
-  const [, index, work, attr, file] = m;
-  if (index === '-text' || attr.includes('-text')) return [];
+  const e = eolEntry(line);
+  if (!e) return [];
+  const { index, work, attr, file } = e;
   const problems = [];
   if (index === 'crlf' || index === 'mixed') problems.push(`index ${index}: ${file}`);
   if (work === 'mixed') problems.push(`working tree mixed: ${file}`);

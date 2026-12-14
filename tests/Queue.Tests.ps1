@@ -26,9 +26,19 @@ Describe 'Submit-AgentTask' {
         (Get-QueueEntry $state 'job-1234abcd').id | Should Be $e.id
     }
 
-    It 'keeps the last 100 entries' {
-        1..105 | ForEach-Object { $null = Submit-AgentTask $state @{ kind = 'newchat' } 'user' }
-        $state.Queue.Count | Should Be 100
+    It 'limits only finished history and preserves active entries' {
+        $s = New-AgentState -Config $config -AppRoot $root
+        foreach ($status in 'running','awaiting','queued') {
+            $e = Submit-AgentTask $s @{ kind = 'newchat' }
+            $e.status = $status
+        }
+        1..105 | ForEach-Object {
+            $e = Submit-AgentTask $s @{ kind = 'chat'; text = "$_" }
+            $e.status = 'done'
+        }
+        Save-AgentQueue $s
+        $s.Queue.Count | Should Be 103
+        $s.Queue[3].title | Should Be '6'
     }
 }
 
@@ -57,6 +67,21 @@ Describe 'Get-ChangeSetContents (review by the calling program)' {
 Describe 'Queue across restarts (Save-AgentQueue / Restore-AgentQueue)' {
     $config = Get-StreamHubConfig harness $root
     $file = Join-Path $env:TEMP ('ccb-queue-' + [guid]::NewGuid().ToString('N') + '.json')
+
+    It 'restores more than 100 pending tasks in order without reviving cancellations' {
+        $a = New-AgentState -Config $config -AppRoot $root
+        $cancel = Submit-AgentTask $a @{ kind = 'newchat' }
+        $cancel.status = 'cancelled'
+        1..105 | ForEach-Object { $null = Submit-AgentTask $a @{ kind = 'chat'; text = "$_" } }
+        (Get-QueueEntry $a $cancel.id).status | Should Be 'cancelled'
+        $a.QueueFile = $file
+        Save-AgentQueue $a
+        $b = New-AgentState -Config $config -AppRoot $root
+        $b.QueueFile = $file
+        Restore-AgentQueue $b | Should Be 105
+        $b.Queue.Count | Should Be 106
+        ($b.Tasks.ToArray().text -join ',') | Should Be (1..105 -join ',')
+    }
 
     It 'keeps history, queues waiting tasks again and fails the one that was running' {
         $a = New-AgentState -Config $config -AppRoot $root

@@ -6,7 +6,7 @@ verified_by:
   - "templates/ui-kit/kit/test/menu.test.mjs"
   - "templates/ui-kit/examples.html#el-menu"
 ---
-<!-- managed by __CommonShared/rules/elements/el-menu.md; sha256:89d6c9dd6d980907; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/elements/el-menu.md; sha256:ed38ca5e024d3995; edit it there, put project rules in project-*.md -->
 # Menu rules
 
 Defaults from CommonShared, for what the project has not chosen: its own rule files, AGENTS.md,
@@ -24,7 +24,7 @@ DESIGN.md, PRODUCT.md and a choice marked in place with its reason (`design: <wh
 - Up/Down wrap, Home/End jump, Right opens a submenu, Left or Esc closes it, Enter/Space activate. (docs/21 §4)
 - Close on activation, outside pointerdown, Esc (focus to trigger), Tab, scroll, resize and wheel. (docs/01 §6, docs/02 §3)
 - Clamp with 4px margin and flip; submenus right of the row, else left; test at 200% zoom near all four edges. (docs/17 §5)
-- Max height = measured distance to the visible bottom, with a floor; scroll inside with `overscroll-behavior: contain`. (docs/17 §6)
+- Max height = measured distance to the visible bottom, with a floor; the menu panel scrolls as a whole with `overscroll-behavior: contain`, never an inner list under fixed parts; probe phone, short window, desktop. (docs/17 §6)
 - Keyboard-opened menus appear without animation; pointer-opened ones fade ≤ 150ms from the trigger. (docs/19 §7)
 - Pointer cursor on rows on the web; native desktop apps keep the arrow. (docs/19 §7, docs/21 §15)
 - Context menus open on right click, 500ms long press and Shift+F10 or the ContextMenu key. (docs/02 §2, §4)

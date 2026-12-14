@@ -7,7 +7,7 @@ verified_by:
   - "templates/ui-kit/kit/test/palette.test.mjs"
   - "templates/ui-kit/examples.html#el-dialog"
 ---
-<!-- managed by __CommonShared/rules/elements/el-dialog.md; sha256:45de2eea4596cc24; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/elements/el-dialog.md; sha256:8ff35c6397e22923; edit it there, put project rules in project-*.md -->
 # Dialog rules
 
 Defaults from CommonShared, for what the project has not chosen: its own rule files, AGENTS.md,
@@ -16,8 +16,8 @@ DESIGN.md, PRODUCT.md and a choice marked in place with its reason (`design: <wh
 ## Look
 - Panel `--raised`, 1px `--border`, `--shadow-dialog`, radius `--radius-page`, layer `--z-modal`; one shared `--backdrop`. (docs/01 §6, docs/17 §10a)
 - Width `min(680px, 100vw - 32px)`; centred horizontally, top-anchored at ~12vh, `max-height: 72vh`. (docs/01 §6, docs/21 §15)
-- Title 18–20px/600 in a fixed header with the close button; body 13–14px, 16px padding; footer actions right, primary last. (docs/19 §5, docs/21 §5)
-- One scroll area: the body; the header and footer stay put; height stays the same across tabs. (docs/17 §6)
+- Title 18–20px/600 in a sticky header with the close button; body 13–14px, 16px padding; footer actions right, primary last. (docs/19 §5, docs/21 §5)
+- One scroll area: the body, the footer included, scrolls with the whole panel; only the header with the close button stays pinned (`position: sticky`); no inner scroller under fixed parts; height stays the same across tabs. (docs/17 §6)
 ## Behaviour
 - Native `<dialog>` with `showModal()`; on Electron an overlay modal instead, as is the app's one overlay part where the native one cannot do the job (a draggable panel, stacked modals with their own motion): `role="dialog"` + `aria-modal="true"` and the same behaviour. (docs/17 §6, docs/21 §5)
 - Esc closes (a nested popover or menu first), Tab is trapped, focus returns to the opener. (docs/17 §6)

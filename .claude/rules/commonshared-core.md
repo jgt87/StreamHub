@@ -1,4 +1,4 @@
-<!-- managed by __CommonShared/rules/core.md; sha256:b31e13b3d8caa182; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/core.md; sha256:230aa9c5837f43e8; edit it there, put project rules in project-*.md -->
 # Core rules
 
 Shared defaults from CommonShared. The project's own `.claude/rules/project-*.md`, AGENTS.md,
@@ -16,8 +16,8 @@ DESIGN.md and PRODUCT.md win on conflict.
 - Every user-relevant change adds a CHANGELOG `## [Unreleased]` line (Added/Changed/Fixed, user language) in the same change. (docs/05 §3, L-GIT)
 - Update the README, AGENTS.md and any roadmap or status file in the same turn the code or state changes. (docs/14 §10, L-AGENT)
 - AGENTS.md is canonical; a tool-specific agent file only imports it (`@AGENTS.md`); own notes go outside tool-managed blocks. (docs/05 §3, docs/13 §6, L-AGENT)
-- AGENTS.md holds only what code can't show (check commands, misleading places, decisions); keep it < 200 lines; when it is over, move text that matters for one area word for word into a rule file loaded by path before shortening anything. (docs/14 §2, docs/07 §1)
-- Each gotcha line reads: rule — reason (incident, YYYY-MM-DD); append, don't rewrite. (docs/05 §3)
+- AGENTS.md holds only what code can't show (check commands, misleading places, decisions); keep it < 200 lines; when it is over, move text that matters for one area word for word into a file loaded by path (a rules file with `paths:` or a subfolder agent file, only where that folder is tracked) before shortening anything. (docs/14 §2, docs/07 §1)
+- Each gotcha line reads: rule — reason (incident, YYYY-MM-DD); a later case rewords the line (the rule widened, its date added), never a second line or a "broken again" note. (docs/05 §3)
 - Docs never state counts that drift (tools, tests) unless a test checks them; generate the ones a script can count. (docs/07 §5, L-GIT)
 - "Document the change" means edit existing docs; don't create new doc files for it. (L-AGENT)
 - After a bulk change (line endings, renames), grep agent and project docs for notes on that property. (docs/07 §5)
@@ -32,7 +32,7 @@ DESIGN.md and PRODUCT.md win on conflict.
 - Release assets carry `SHA256SUMS`; zip entries use `/` (`git archive`, `tar`); binaries never go in git. (docs/05 §6, L-GIT)
 
 ## Git
-- Stage by explicit path, the files you changed, never a list built from `git status`; never `git add -A` or `git add -u`: another session may share the tree, and its half-done work would ship under your message. Before the commit, read `git diff --cached`: a hunk you did not write stops it. (docs/07 §5, docs/09 §6)
+- Stage by explicit path, the files you changed, never a list built from `git status`; never `git add -A` or `git add -u`: another session may share the tree, and its half-done work would ship under your message. Before the commit, read `git diff --cached`: a hunk you did not write stops it, unless the operator said "commit and push" in a repo that other places sync into: then commit every change and name the others in the message. (docs/07 §3, §5, docs/09 §6)
 - A build or suite that fails in a shared tree is proven yours or not on a clean worktree of HEAD holding only your diff. (docs/07 §5)
 - Commit messages describe the change. On Windows: pass a message with quotes via `git commit -F <file>`, never `-m`. (L-GIT, L-WIN)
 - Never `git stash`, `git checkout -- .` or `git reset` in a shared tree: they take or destroy other sessions' uncommitted work; compare with `git show HEAD:<path>`. (docs/07 §7)
@@ -52,19 +52,19 @@ DESIGN.md and PRODUCT.md win on conflict.
 - "Done" means the project's own check scripts pass; report each command with its output. (docs/14 §5, L-TEST)
 - Call a failure "the environment" only after a probe reproduces it; never skip a gate on your own: a skipped gate ships the fault it was there to catch. (docs/07 §2)
 - Verify the live thing (served bundle, deployed function, device) with numbers; restart servers after backend edits. (docs/07 §5, L-AGENT)
-- Check the outcome, not the status: a 200, "succeeded" or zero result is a claim to probe. (docs/15 §0, L-DEPLOY)
+- Check the outcome, not the status: a 200, an open stream, "succeeded" or zero result is a claim to probe; a stream passes when an event arrives in time. (docs/15 §0, docs/07 §5, L-DEPLOY)
 - Confirm "the code lacks X" only by reading the whole path; an empty grep proves nothing. (docs/07 §5, L-AGENT)
 - After a runtime or CLI upgrade, run the full suite and build before any other work. (docs/07 §4, L-BUILD)
 - Stop and re-plan when something goes sideways; after two failed corrections, restart with one better prompt. (docs/09 §7, docs/14 §8)
 - A guideline missed twice gets a machine check (test, lint, hook) proven to fail on a broken example. (docs/07 §1, docs/14 §1)
-- An operator correction becomes a `tasks/lessons.md` entry in the same turn (rule, Why with date, check); if it holds in any project, it goes upstream in that turn too, worded for any project (no project's names, tools or paths). (docs/07 §1)
+- An operator correction becomes a `tasks/lessons.md` entry in the same turn (rule, Why with date, check), and a correction to an existing lesson rewords that lesson, never a dated note added to it; if it holds in any project, it goes upstream in that turn too, worded for any project (no project's names, tools or paths). (docs/07 §1)
 
 ## Reporting
-- Answer code questions from the code, and check each point of a critique against today's build; counts come from a command, never mental arithmetic. (docs/07 §2, L-AGENT)
-- Number every option, and only options: one numbered list a reply, each question a number and its options letters, the recommended first and marked "(Recommended)", so "1a, 2b" answers all; with no question, the items the operator may address; times are local first, UTC beside. (docs/07 §2)
+- Answer code questions from the code and project questions from its records (a plan's state from the release record and the code, never its own status line); check each point of a critique against today's build; counts come from a command, never mental arithmetic. (docs/07 §2, L-AGENT)
+- Number every option, and only options: one numbered list a reply, each question a number and its options letters, the recommended first and marked "(Recommended)", so "1a, 2b" answers all; question numbers run on through the session and are never reused (a reopened question takes the next number and names the one it replaces); with no question, the items the operator may address; times are local first, UTC beside. (docs/07 §2)
 - Commands to paste use absolute paths, never environment variables. (docs/07 §2)
 - Replies to the operator are in Simplified Technical English (ASD-STE100): the answer on the first line, the decision on the last, risks before their action, the result and not how it was found, details only when asked; active voice, one thought a sentence (≤ 20 words an instruction, ≤ 25 a description), ≤ 6 sentences a paragraph; steps as numbered commands, condition first; one word for one thing, no idioms or jargon, ≤ 3 nouns in a row, exact numbers. (docs/07 §2)
-- A side request answered mid-task is given again, in full, in the closing report; never only "my earlier findings stand". (docs/07 §2)
+- A reply never points back instead of giving the content: a side request answered mid-task, options named for a pick, and open questions with their options are given again in full in the closing report; never only "my earlier findings stand". (docs/07 §2)
 
 ## Edits and shell
 - Edit with the edit tools after reading the file, and in full every line you anchor on, with the read tool; never `sed -i`, `node -e` or a heredoc. (docs/07 §3, docs/12 §4)

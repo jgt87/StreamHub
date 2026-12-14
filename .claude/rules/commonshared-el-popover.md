@@ -7,7 +7,7 @@ verified_by:
   - "templates/ui-kit/kit/test/menu.test.mjs"
   - "templates/ui-kit/examples.html#el-popover"
 ---
-<!-- managed by __CommonShared/rules/elements/el-popover.md; sha256:1d8bf542fa869774; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/elements/el-popover.md; sha256:89f943ecec764398; edit it there, put project rules in project-*.md -->
 # Popover rules
 
 Defaults from CommonShared, for what the project has not chosen: its own rule files, AGENTS.md,
@@ -24,7 +24,7 @@ DESIGN.md, PRODUCT.md and a choice marked in place with its reason (`design: <wh
 - An unclaimed Esc only: content inside (an open list, a field clearing) handles it first; Esc during IME composition closes nothing. (docs/21 §1)
 - The topmost layer consumes the outside press that closes it; the layer below stays open; the opening `pointerup` never closes it. (docs/21 §1)
 - While closing it ignores input and keeps its content frozen; reopening mid-exit reverses it without a flash. (docs/21 §1)
-- Clamp to the viewport with 4px margin and flip; max height = measured space left, with a floor. (docs/17 §5, §6)
+- Clamp to the viewport with 4px margin and flip; max height = measured space left, with a floor; the panel scrolls as a whole, close pinned, no inner scroller under fixed parts. (docs/17 §5, §6)
 - Inside a scroll container portal to `body` with fixed coordinates, re-anchored on resize and scroll. (docs/17 §5)
 - Enter ≤ 200ms from `scale(0.95)` + opacity 0 at the trigger's `transform-origin`; sized before frame one; exit faster. (docs/19 §7)
 - Content that loads late gets a spinner in reserved space, so the panel never resizes after it appears. (docs/19 §7, docs/21 §3)

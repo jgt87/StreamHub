@@ -28,6 +28,6 @@ describe("check-control-rows.mjs", () => {
     // Its own debug port, apart from the design checks' (9572) and the defaults other projects use.
     const run = spawnSync(process.execPath, [scriptPath, "--self-test", "--port", "9586"], { encoding: "utf8", timeout: 150_000 });
     expect(run.status, run.stdout + run.stderr).toBe(0);
-    expect(run.stdout).toMatch(/^OK: the scan caught the mixed row and passed the fixed one/m);
+    expect(run.stdout).toMatch(/^OK: the height rule caught "bad" in both passes; the text rule caught "nav-broken" in the touch pass only and passed "nav-fixed" in both/m);
   }, 180_000);
 });

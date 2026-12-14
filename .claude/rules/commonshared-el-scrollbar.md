@@ -5,7 +5,7 @@ status: current
 verified_by:
   - "templates/ui-kit/examples.html#el-scrollbar"
 ---
-<!-- managed by __CommonShared/rules/elements/el-scrollbar.md; sha256:817477817adace27; edit it there, put project rules in project-*.md -->
+<!-- managed by __CommonShared/rules/elements/el-scrollbar.md; sha256:592c66dc0c79b0e1; edit it there, put project rules in project-*.md -->
 # Scrollbar rules
 
 Defaults from CommonShared, for what the project has not chosen: its own rule files, AGENTS.md,
@@ -14,7 +14,7 @@ DESIGN.md, PRODUCT.md and a choice marked in place with its reason (`design: <wh
 ## Look
 - Thin 8px scrollbars, transparent track, pill thumb in `--scroll-thumb`, `--scroll-thumb-hover` on hover. (docs/01 §8)
 - Set `color-scheme` per theme so native scrollbars follow when not customised. (docs/17 §7)
-- `scrollbar-gutter: stable` on every panel that can start scrolling. (docs/17 §4)
+- `scrollbar-gutter: stable` on every panel that can start scrolling, except a table or list whose header or rows carry a fill: the gutter is unpainted and cuts the fill short. (docs/17 §4)
 - Hover-only thumbs only on secondary lists; primary content keeps a visible thumb. (docs/01 §8)
 - Horizontal strips use scroll-snap and let the next item show partly. (docs/22 Scrollbar)
 

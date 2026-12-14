@@ -22,6 +22,10 @@
   "accent" or "chart-1" ... "chart-6", always kit tokens; a label still says what each one means.
   Bar list extras: data.share (value and share), data.base "first" (a funnel). Bar chart: a series
   with type "line" (and axis "right" for its own scale) is drawn as a line over the bars.
+  Line and area axis: from 0 by default; data.zero false fits it to the values (and targets), so a
+  line far above 0 fills the plot; it never goes below 0 for values that are not negative. With it,
+  data.room { top, bottom } sets the free space above and below the values as a share of the axis
+  height (each 0 to 0.45; default 8 % of the value range on each side).
 */
 (function () {
   "use strict";
@@ -67,6 +71,29 @@
     var raw = max / ticks, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
     var step = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
     return { max: Math.ceil(max / step) * step, step: step };
+  }
+  // A line chart's axis ends at least this share of its range beyond the highest (and the lowest)
+  // value, so the line never runs along the plot's edge: a peak just under a round value drew the
+  // line on the top border (finance tracker, 2 Dec 2026).
+  var HEADROOM = 0.08;
+  // The line chart's value axis: from 0 (the default), or fitted to the values with data.zero false.
+  function lineRange(lo, hi, data) {
+    if (data.zero !== false) return niceRange(lo * (1 + HEADROOM), hi * (1 + HEADROOM), 4);
+    // Fitted: the axis ends a set room beyond the values, not on a round step, so no empty band is
+    // shown that the values never reach; the grid marks the round values inside it. The room is a
+    // share of the axis height per side (data.room { top, bottom }); by default HEADROOM of the
+    // value range on each side.
+    var span = hi - lo || Math.abs(hi) || 1, even = HEADROOM / (1 + 2 * HEADROOM);
+    var room = data.room || {}, top = fraction(room.top, even), bottom = fraction(room.bottom, even);
+    var height = span / (1 - top - bottom), min = lo - bottom * height;
+    // Never below 0 for values that are not negative: then the top room is a share of 0 to max.
+    if (lo >= 0 && min < 0) { min = 0; height = hi / (1 - top); }
+    return { min: min, max: min + height, step: niceMax(span, 4).step };
+  }
+  // A share between 0 and 0.45 (so both sides together leave room for the values), else `fallback`.
+  function fraction(v, fallback) {
+    var n = Number(v);
+    return v !== undefined && v !== null && n >= 0 && n <= 0.45 ? n : fallback;
   }
   function niceRange(min, max, ticks) {
     if (!(min < 0)) { var s = niceMax(max, ticks); return { min: 0, max: s.max, step: s.step }; }
@@ -201,9 +228,12 @@
   }
   function grid(svg, s, pad, scale, opts) {
     var g = svgEl("g", { class: "kit-chart__grid" }, svg), lo = scale.min || 0;
-    for (var v = lo; v <= scale.max + 1e-9; v += scale.step) {
+    // Lines at the round values (multiples of the step) inside the axis: a fitted axis need not
+    // start on one. data-value lets an overlay read the scale without copying it.
+    var first = Math.ceil(lo / scale.step - 1e-9);
+    for (var k = first, v = k * scale.step; v <= scale.max + 1e-9; k++, v = k * scale.step) {
       var y = pad.t + (s.h - pad.t - pad.b) * (1 - (v - lo) / (scale.max - lo));
-      svgEl("line", { x1: pad.l, x2: s.w - pad.r, y1: y, y2: y, "stroke-dasharray": v === 0 ? null : "4 4", class: v === 0 ? "kit-chart__base" : "kit-chart__line" }, g);
+      svgEl("line", { x1: pad.l, x2: s.w - pad.r, y1: y, y2: y, "data-value": v, "stroke-dasharray": v === 0 ? null : "4 4", class: v === 0 ? "kit-chart__base" : "kit-chart__line" }, g);
       svgEl("text", { x: pad.l - 8, y: y + 4, "text-anchor": "end", class: "kit-chart__label" }, g).textContent = fmt(v, opts);
     }
   }
@@ -240,10 +270,11 @@
     }
   }
   // A label along the bars; a horizontal bar's is shortened with an ellipsis to fit its room.
-  function barLabel(svg, s, pad, horizontal, start, inner, lab) {
+  function barLabel(c, start, lab) {
+    var pad = c.pad, inner = c.inner, horizontal = c.horizontal;
     var t = horizontal
-      ? svgEl("text", { x: pad.l - 8, y: start + inner / 2 + 4, "text-anchor": "end", class: "kit-chart__label" }, svg)
-      : svgEl("text", { x: start + inner / 2, y: s.h - 8, "text-anchor": "middle", class: "kit-chart__label" }, svg);
+      ? svgEl("text", { x: pad.l - 8, y: start + inner / 2 + 4, "text-anchor": "end", class: "kit-chart__label" }, c.svg)
+      : svgEl("text", { x: start + inner / 2, y: c.s.h - 8, "text-anchor": "middle", class: "kit-chart__label" }, c.svg);
     var maxChars = horizontal ? Math.max(3, Math.floor((pad.l - 16) / 7)) : Infinity, shown = String(lab);
     if (shown.length > maxChars) shown = shown.slice(0, maxChars - 1) + "\u2026";
     t.textContent = shown;
@@ -275,9 +306,10 @@
   function topPart(sr, li) { var top = -1; sr.forEach(function (x, si) { if ((x.values[li] || 0) > 0) top = si; }); return top; }
   // The scales of a bar chart: the bars' (with left-axis lines and targets; 0-100 for percent bars)
   // and the right axis of line series on their own scale (null when there are none).
-  function barScales(data, labels, sr, ln, stacked, pct, total) {
+  function barScales(c, labels) {
+    var data = c.data, ln = c.ln, pct = c.pct, total = c.total;
     var left = ln.filter(function (x) { return !x.right; }), right = ln.filter(function (x) { return x.right; });
-    var barsMax = stacked ? Math.max.apply(null, [0].concat(labels.map(function (l, li) { return total(li); }))) : seriesMax(sr);
+    var barsMax = c.stacked ? Math.max.apply(null, [0].concat(labels.map(function (l, li) { return total(li); }))) : seriesMax(c.sr);
     var max = Math.max(barsMax, seriesMax(left));
     return {
       right: right,
@@ -286,8 +318,48 @@
       axis: pct ? Object.assign({}, data, { format: function (v) { return Math.round(v * 10) / 10 + "%"; } }) : data
     };
   }
-  // c below: one bar chart's data, sr (bar series), ln (line series), stacked, pct, total(li),
-  // horizontal, pad, plotH and bw (bar width).
+  // Bar and line series; horizontal draws all as bars.
+  function barSeries(all, horizontal) {
+    return {
+      sr: all.filter(function (x) { return horizontal || !x.line; }),
+      ln: horizontal ? [] : all.filter(function (x) { return x.line; })
+    };
+  }
+  // Stacked takes two bar series; percent bars are stacked at 100% each.
+  function barMode(data, sr) {
+    var stacked = !!data.stacked && sr.length > 1;
+    return { stacked: stacked, pct: stacked && data.stacked === "percent" };
+  }
+  // The value grid (vertical bars only) and the right axis.
+  function barAxes(c, sc) {
+    if (!c.horizontal) grid(c.svg, c.s, c.pad, sc.scale, sc.axis);
+    if (sc.rscale) rightAxis(c.svg, c.s, c.pad, sc.rscale, sc.right, c.data);
+  }
+  // Along the axis: band per label, lstep, inner, bw, room (a full bar), from (grow origin).
+  function barBands(c, labels, plotW) {
+    var horizontal = c.horizontal, plotH = c.plotH;
+    var band = (horizontal ? plotH : plotW) / Math.max(1, labels.length), inner = band * 0.72;
+    return {
+      band: band, lstep: horizontal ? 1 : labelStep(labels, plotW), inner: inner,
+      bw: c.stacked ? Math.max(1, inner) : Math.max(2, inner / Math.max(1, c.sr.length) - 2),
+      room: horizontal ? plotW : plotH,
+      from: horizontal ? (c.pad.l + "px 0") : ("0 " + (c.pad.t + plotH) + "px")
+    };
+  }
+  // One label's bars, side by side or stacked (the top one rounded); gives where its band starts.
+  function barGroup(c, lab, li, drawBar) {
+    var start = (c.horizontal ? c.pad.t : c.pad.l) + li * c.band + (c.band - c.inner) / 2;
+    var acc = 0, top = c.stacked ? topPart(c.sr, li) : -1;
+    c.sr.forEach(function (x, si) {
+      var v = barValue(c, x, li);
+      if (c.stacked && v <= 0) return;
+      var a = barPlace(c, start, si, c.room * (Math.max(0, v) / c.scale.max), c.room * (acc / c.scale.max));
+      if (c.stacked) acc += Math.max(0, v);
+      drawBar(x, lab, li, a, v, !c.stacked || si === top);
+    });
+    return start;
+  }
+  // c below: one bar chart's state, built in bar(): sr (bar series), ln (line series), total(li).
   // Where a bar goes: on top of the ones below it (stacked), or next to the others in its group.
   function barPlace(c, start, si, len, from) {
     var pad = c.pad, plotH = c.plotH, bw = c.bw;
@@ -313,24 +385,22 @@
   function bar(host, data) {
     clear(host);
     var all = series(data), labels = data.labels || [], s = size(host), horizontal = !!data.horizontal;
-    var sr = all.filter(function (x) { return horizontal || !x.line; }), ln = horizontal ? [] : all.filter(function (x) { return x.line; });
+    var bs = barSeries(all, horizontal), sr = bs.sr, ln = bs.ln;
     if (!labels.length || !all.length) { empty(host, data); return; }
-    var stacked = !!data.stacked && sr.length > 1;
-    var pct = stacked && data.stacked === "percent";   // every bar 100%: the parts as shares
+    var mode = barMode(data, sr), stacked = mode.stacked, pct = mode.pct;
     var total = function (li) { return sr.reduce(function (a, x) { return a + Math.max(0, x.values[li] || 0); }, 0); };
-    var sc = barScales(data, labels, sr, ln, stacked, pct, total);
-    var scale = sc.scale, rscale = sc.rscale, right = sc.right, axis = sc.axis;
+    var c = { data: data, sr: sr, ln: ln, stacked: stacked, pct: pct, total: total, horizontal: horizontal, s: s };
+    var sc = barScales(c, labels);
+    var scale = sc.scale, rscale = sc.rscale;
     var tip = null, bars = [], marks = [];
     var svg = frame(host, s, data.title);
     var pad = barPad(horizontal, s, labels, rscale);
     var plotW = s.w - pad.l - pad.r, plotH = s.h - pad.t - pad.b;
-    if (!horizontal) grid(svg, s, pad, scale, axis);
-    if (rscale) rightAxis(svg, s, pad, rscale, right, data);
-    var band = (horizontal ? plotH : plotW) / Math.max(1, labels.length);
-    var lstep = horizontal ? 1 : labelStep(labels, plotW);
-    var inner = band * 0.72, bw = stacked ? Math.max(1, inner) : Math.max(2, inner / Math.max(1, sr.length) - 2);
-    var room = horizontal ? plotW : plotH;
-    var c = { data: data, sr: sr, ln: ln, stacked: stacked, pct: pct, total: total, horizontal: horizontal, pad: pad, plotH: plotH, bw: bw };
+    Object.assign(c, { svg: svg, pad: pad, plotH: plotH, scale: scale });
+    barAxes(c, sc);
+    var bands = barBands(c, labels, plotW);
+    var band = bands.band, lstep = bands.lstep, bw = bands.bw, room = bands.room, growFrom = bands.from;
+    Object.assign(c, { band: band, inner: bands.inner, bw: bw, room: room });
     var barHover = function (rect, li, text) {
       var show = function () {
         bars.forEach(function (b) { b.el.classList.toggle("is-faded", stacked ? b.li !== li : b.el !== rect); });
@@ -340,7 +410,6 @@
       var hide = function () { bars.forEach(function (b) { b.el.classList.remove("is-faded"); }); tip.hide(); };
       hoverable(rect, show, hide);
     };
-    var growFrom = horizontal ? (pad.l + "px 0") : ("0 " + (pad.t + plotH) + "px");
     // One bar of series x at label lab, at a; only the outer end of a stack is rounded.
     var drawBar = function (x, lab, li, a, v, rounded) {
       var rect = svgEl("path", { d: barPath(a, rounded ? Math.min(bw / 4, 4) : 0, horizontal), fill: color(x.i), class: "kit-chart__bar" }, svg);
@@ -351,16 +420,8 @@
       bars.push({ el: rect, s: x.i, li: li });
     };
     labels.forEach(function (lab, li) {
-      var start = (horizontal ? pad.t : pad.l) + li * band + (band - inner) / 2;
-      var acc = 0, top = stacked ? topPart(sr, li) : -1;
-      sr.forEach(function (x, si) {
-        var v = barValue(c, x, li);
-        if (stacked && v <= 0) return;
-        var a = barPlace(c, start, si, room * (Math.max(0, v) / scale.max), room * (acc / scale.max));
-        if (stacked) acc += Math.max(0, v);
-        drawBar(x, lab, li, a, v, !stacked || si === top);
-      });
-      if (li % lstep === 0) barLabel(svg, s, pad, horizontal, start, inner, lab);
+      var start = barGroup(c, lab, li, drawBar);
+      if (li % lstep === 0) barLabel(c, start, lab);
     });
     if (!pct) targets(svg, s, pad, scale, data, horizontal);
     var k = { host: host, svg: svg, data: data, labels: labels, pad: pad, band: band, plotH: plotH, marks: marks };
@@ -421,14 +482,16 @@
     var known = function (v) { return v !== null; };
     var all = [].concat.apply([], sr.map(function (x) { return x.values; })).filter(known);
     if (!labels.length || !sr.some(function (x) { return x.values.filter(known).length >= 2; })) { empty(host, data); return; }
-    var scale = niceRange(Math.min.apply(null, [0].concat(all)), Math.max(Math.max.apply(null, [0].concat(all)), targetMax(data)), 4);
+    // From 0 by default; fitted, the targets count too, so a target line stays on the plot.
+    var span = data.zero === false ? all.concat((data.targets || []).map(function (t) { return Number(t && t.value); }).filter(isFinite)) : [0].concat(all, targetMax(data));
+    var scale = lineRange(Math.min.apply(null, span), Math.max.apply(null, span), data);
     var svg = frame(host, s, data.title);
     var pad = { t: 12, r: 16, b: 28, l: 44 }, plotW = s.w - pad.l - pad.r, plotH = s.h - pad.t - pad.b;
     grid(svg, s, pad, scale, data);
     targets(svg, s, pad, scale, data, false);
     var px = function (i) { return pad.l + (labels.length < 2 ? plotW / 2 : (plotW * i) / (labels.length - 1)); };
     var py = function (v) { return pad.t + plotH * (1 - (v - scale.min) / (scale.max - scale.min)); };
-    var base = py(0);
+    var base = py(scale.min > 0 ? scale.min : 0);   // an area fills down to 0, or to the axis when it starts above 0
     var defs = svgEl("defs", {}, svg), paths = [];
     var uid = "k" + Math.random().toString(36).slice(2, 8);
     sr.forEach(function (x, si) {
@@ -484,9 +547,43 @@
     });
     host.appendChild(ul);
   }
+  // Items: label text, value >= 0, colour by meaning or order.
+  function ringItems(data) {
+    return (data.items || []).map(function (it, i) { return { label: String(it.label), value: Math.max(0, Number(it.value) || 0), color: tone(it.color, color(i)) }; });
+  }
+  // One item's arc (null at 0) with hover and pick; k.a0 moves past it. k: built in ring().
+  function ringPart(k, it, i) {
+    if (!it.value) { k.arcs.push(null); return; }
+    var data = k.data, arcs = k.arcs, cx = k.g.cx, cy = k.g.cy, R = k.R, share = k.share;
+    var a1 = k.a0 + (it.value / k.total) * Math.PI * 2;
+    var s0 = k.a0 + k.gap / 2, s1 = Math.max(s0 + 0.001, a1 - k.gap / 2);
+    var p = ringArc(k.svg, k.g, k.shown === 1 ? null : [s0, s1], it.color);
+    if (isOff(data.selected, it.label)) p.classList.add("is-off");
+    var show = function () {
+      arcs.forEach(function (x) { if (x) x.classList.toggle("is-faded", x !== p); });
+      k.tip.show("<strong>" + esc(it.label) + "</strong><br>" + esc(fmt(it.value, data)) + " (" + share(it.value) + ")", cx, cy - R / 3);
+    };
+    var hide = function () { arcs.forEach(function (x) { if (x) x.classList.remove("is-faded"); }); k.tip.hide(); };
+    hoverable(p, show, hide);
+    pickable(k.host, data, p, { chart: "ring", part: "arc", value: it.label, index: i }, it.label + ": " + fmt(it.value, data) + " (" + share(it.value) + ")");
+    arcs.push(p);
+    k.a0 = a1;
+  }
+  // data.center; a number in the legend's format.
+  function ringCenter(svg, data, cx, cy) {
+    if (data.center === undefined) return;
+    svgEl("text", { x: cx, y: cy + 6, "text-anchor": "middle", class: "kit-chart__center" }, svg).textContent = typeof data.center === "number" ? fmt(data.center, data) : data.center;
+  }
+  // Legend with values and shares, or names; hovering an item fades the other arcs.
+  function ringLegend(host, data, items, share, arcs) {
+    var hover = function (i) { arcs.forEach(function (x, xi) { if (x) x.classList.toggle("is-faded", i >= 0 && xi !== i); }); };
+    var pick = function (i) { return { chart: "ring", part: "legend", value: items[i].label, index: i }; };
+    if (data.legend === "values") ringValues(host, data, items, share, hover, pick);
+    else legend(host, items.map(function (it) { return it.label; }), hover, data, { off: function (i) { return isOff(data.selected, items[i].label); }, pick: pick, colors: items.map(function (it) { return it.color; }) });
+  }
   function ring(host, data) {
     clear(host);
-    var items = (data.items || []).map(function (it, i) { return { label: String(it.label), value: Math.max(0, Number(it.value) || 0), color: tone(it.color, color(i)) }; });
+    var items = ringItems(data);
     var sum = items.reduce(function (a, b) { return a + b.value; }, 0), total = sum || 1;
     if (!items.length || !sum) { empty(host, data); return; }
     var share = function (v) { return sum ? percent(v, total) : "-"; };
@@ -494,29 +591,12 @@
     host.classList.add("kit-chart--ring");
     var svg = frame(host, { w: s.h, h: s.h }, data.title), tip = tooltip(host), arcs = [];
     var shown = items.filter(function (it) { return it.value > 0; }).length;
-    var a0 = -Math.PI / 2, gap = shown > 1 ? 0.025 : 0, r = R - w / 2;
+    var gap = shown > 1 ? 0.025 : 0, r = R - w / 2;
     svgEl("circle", { cx: cx, cy: cy, r: r, fill: "none", stroke: "var(--kit-surface-2)", "stroke-width": w }, svg);
-    items.forEach(function (it, i) {
-      if (!it.value) { arcs.push(null); return; }
-      var a1 = a0 + (it.value / total) * Math.PI * 2;
-      var s0 = a0 + gap / 2, s1 = Math.max(s0 + 0.001, a1 - gap / 2);
-      var p = ringArc(svg, { cx: cx, cy: cy, r: r, w: w }, shown === 1 ? null : [s0, s1], it.color);
-      if (isOff(data.selected, it.label)) p.classList.add("is-off");
-      var show = function () {
-        arcs.forEach(function (x) { if (x) x.classList.toggle("is-faded", x !== p); });
-        tip.show("<strong>" + esc(it.label) + "</strong><br>" + esc(fmt(it.value, data)) + " (" + share(it.value) + ")", cx, cy - R / 3);
-      };
-      var hide = function () { arcs.forEach(function (x) { if (x) x.classList.remove("is-faded"); }); tip.hide(); };
-      hoverable(p, show, hide);
-      pickable(host, data, p, { chart: "ring", part: "arc", value: it.label, index: i }, it.label + ": " + fmt(it.value, data) + " (" + share(it.value) + ")");
-      arcs.push(p);
-      a0 = a1;
-    });
-    if (data.center !== undefined) svgEl("text", { x: cx, y: cy + 6, "text-anchor": "middle", class: "kit-chart__center" }, svg).textContent = typeof data.center === "number" ? fmt(data.center, data) : data.center;   // a number in the same format as the legend
-    var hover = function (i) { arcs.forEach(function (x, xi) { if (x) x.classList.toggle("is-faded", i >= 0 && xi !== i); }); };
-    var pick = function (i) { return { chart: "ring", part: "legend", value: items[i].label, index: i }; };
-    if (data.legend === "values") ringValues(host, data, items, share, hover, pick);
-    else legend(host, items.map(function (it) { return it.label; }), hover, data, { off: function (i) { return isOff(data.selected, items[i].label); }, pick: pick, colors: items.map(function (it) { return it.color; }) });
+    var k = { host: host, data: data, svg: svg, tip: tip, arcs: arcs, g: { cx: cx, cy: cy, r: r, w: w }, R: R, total: total, shown: shown, gap: gap, share: share, a0: -Math.PI / 2 };
+    items.forEach(function (it, i) { ringPart(k, it, i); });
+    ringCenter(svg, data, cx, cy);
+    ringLegend(host, data, items, share, arcs);
     dataTable(host, ["", "Value", "Share"], items.map(function (it) { return [it.label, fmt(it.value, data), share(it.value)]; }));
   }
 
@@ -583,21 +663,30 @@
   // a button.
   function barlist(host, data) {
     clear(host);
-    var all = tone(data.color, color(0));
-    var items = (data.items || []).map(function (it) { return { label: String(it.label), value: Number(it.value) || 0, color: tone(it.color, all) }; });
+    var items = barlistItems(data);
     if (!items.length) { empty(host, data); return; }
     var limit = Number(data.limit) || 0, open = !!host.__kitOpen, sel = picked(data.selected);
     var shown = barlistShown(items, open ? 0 : limit, sel);
     var first = data.base === "first" ? Math.max(0, items[0].value) : 0;
     var whole = barlistWhole(data, items, first);
     var max = barlistMax(data, whole, first, shown);
+    var list = barlistBox(host, data);
+    shown.forEach(function (x) { list.appendChild(barlistRow(host, data, x, { sel: sel, max: max, whole: whole })); });
+    host.appendChild(list);
+    if (limit && items.length > limit) host.appendChild(barlistMore(host, data, items.length, limit, open));
+  }
+  // Items: label text, value (else 0), own colour, else data.color, else chart-1.
+  function barlistItems(data) {
+    var all = tone(data.color, color(0));
+    return (data.items || []).map(function (it) { return { label: String(it.label), value: Number(it.value) || 0, color: tone(it.color, all) }; });
+  }
+  // The rows' box: a list, unless its rows are buttons.
+  function barlistBox(host, data) {
     var list = document.createElement("div");
     list.className = data.share ? "kit-barlist kit-barlist--share" : "kit-barlist";
     if (!data.selectable) list.setAttribute("role", "list");
     list.setAttribute("aria-label", data.title || host.getAttribute("aria-label") || "Bar list");
-    shown.forEach(function (x) { list.appendChild(barlistRow(host, data, x, { sel: sel, max: max, whole: whole })); });
-    host.appendChild(list);
-    if (limit && items.length > limit) host.appendChild(barlistMore(host, data, items.length, limit, open));
+    return list;
   }
   // What the shares are of: data.total, else the first item for a funnel, else the sum.
   function barlistWhole(data, items, first) { return Number(data.total) || first || items.reduce(function (a, it) { return a + Math.max(0, it.value); }, 0); }
@@ -736,7 +825,7 @@
     }
     if (!data || typeof data !== "object") return {};
     var out = Object.assign({}, data);
-    var list = Array.isArray(out.items) ? out.items : Array.isArray(out.data) ? out.data : null;
+    var list = listOf(out);
     if (readsItems(kind)) {
       var items = itemsOf(out, list);
       if (items !== undefined) out.items = items;
@@ -744,6 +833,8 @@
     if (readsSeries(kind)) seriesOf(out, list);
     return out;
   }
+  // data.items, else data.data, else null.
+  function listOf(out) { return Array.isArray(out.items) ? out.items : Array.isArray(out.data) ? out.data : null; }
   // A ring's or bar list's items: from items or data, else from labels with the first series or
   // with values; nothing that fits leaves out.items as it was.
   function itemsOf(out, list) {

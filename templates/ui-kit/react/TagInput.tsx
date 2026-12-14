@@ -25,7 +25,12 @@ export function TagInput({ value, onChange, label, suggestions }: { value: strin
   // A pasted list (commas or new lines) becomes one tag per item; duplicates are left out.
   const addMany = (parts: string[]) => {
     const next = [...value];
-    for (const p of parts.map((x) => x.trim()).filter(Boolean)) if (!next.includes(p)) next.push(p);
+    const seen = new Set(next);
+    for (const p of parts.map((x) => x.trim()).filter(Boolean)) {
+      if (seen.has(p)) continue;
+      seen.add(p);
+      next.push(p);
+    }
     const added = next.slice(value.length);
     if (added.length) {
       onChange(next);

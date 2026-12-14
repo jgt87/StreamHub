@@ -63,6 +63,25 @@ Describe "Copilot's daily limit" {
     }
 }
 
+Describe 'Failed schedule submission' {
+    It 'leaves a one-time schedule due for the next poll' {
+        Mock -ModuleName Agent Sync-ProjectSchedules {}
+        Mock -ModuleName Agent Save-Schedules {}
+        Mock -ModuleName Agent Start-ScheduledItem { throw 'queue unavailable' }
+        $s = New-AgentState -Config @{} -AppRoot $root
+        $once = @{ id = 'retry'; enabled = $true; repeat = 'once'; nextRun = '2026-10-02T09:58:00' }
+        [void]$s.Schedules.Add($once)
+        Invoke-DueSchedules $s $fri -Force | Should Be 0
+        $once.enabled | Should Be $true
+        $once.nextRun | Should Be '2026-10-02T09:58:00'
+        $once.lastRun | Should BeNullOrEmpty
+        Mock -ModuleName Agent Start-ScheduledItem { @{ id = 'retry-ok' } }
+        Invoke-DueSchedules $s $fri -Force | Should Be 1
+        $once.lastQueueId | Should Be 'retry-ok'
+        $once.enabled | Should Be $false
+    }
+}
+
 Describe 'Invoke-DueSchedules' {
     $config = Get-StreamHubConfig harness $root
     $file = Join-Path $env:TEMP ('ccb-sched-' + [guid]::NewGuid().ToString('N') + '.json')

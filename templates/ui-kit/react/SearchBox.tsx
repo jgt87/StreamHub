@@ -10,6 +10,58 @@ export interface SearchOption {
   meta?: string;
 }
 
+/** The options whose label holds the text (trimmed, any case); all of them for no text. */
+function matching(options: SearchOption[], text: string) {
+  const q = text.trim().toLowerCase();
+  return q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+}
+
+/** The read-out count of results. */
+const resultsText = (n: number) => (n === 1 ? "1 result" : n + " results");
+
+/** The active option after a step among count options, wrapping; -1 when there are none. */
+const stepped = (active: number, by: number, count: number) => (count ? (active + by + count) % count : -1);
+
+type KeyAct = "down" | "up" | "pick" | "close" | "clear";
+const ARROWS = new Map<string, KeyAct>([["ArrowDown", "down"], ["ArrowUp", "up"]]);
+
+/**
+ * What a key does: the arrows move, Enter picks the active option, Escape closes the list or, with the
+ * list already closed, clears the text; null for a key that does nothing here. The caller drops a key
+ * that ends an input-method composition (isComposing) before it asks.
+ */
+function keyAct(key: string, canPick: boolean, expanded: boolean, hasText: boolean): KeyAct | null {
+  if (key === "Escape") return expanded ? "close" : hasText ? "clear" : null;
+  if (key === "Enter") return canPick ? "pick" : null;
+  return ARROWS.get(key) ?? null;
+}
+
+/** The suggestion list; a mouse press picks an option and keeps focus in the box. */
+function SearchList({ listId, shown, active, expanded, pick }: { listId: string; shown: SearchOption[]; active: number; expanded: boolean; pick: (o: SearchOption) => void }) {
+  return (
+    <ul className="kit-search__list" hidden={!expanded} id={listId} role="listbox">
+      {expanded
+        ? shown.map((o, i) => (
+            <li
+              aria-selected={i === active}
+              className={`kit-search__item${i === active ? " is-active" : ""}`}
+              id={listId + "-" + i}
+              key={o.value}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                pick(o);
+              }}
+              role="option"
+            >
+              <span>{o.label}</span>
+              {o.meta && <span className="kit-search__meta">{o.meta}</span>}
+            </li>
+          ))
+        : null}
+    </ul>
+  );
+}
+
 /** A search box with a suggestion list (a combo box); arrow keys and Enter pick one, the number of suggestions is read out. */
 export function SearchBox({ options, onPick, placeholder = "Search", label = "Search" }: { options: SearchOption[]; onPick: (o: SearchOption) => void; placeholder?: string; label?: string }) {
   const [text, setText] = useState("");
@@ -17,18 +69,33 @@ export function SearchBox({ options, onPick, placeholder = "Search", label = "Se
   const [active, setActive] = useState(-1);
   const [said, setSaid] = useState("");
   const listId = useId();
-  const shown = useMemo(() => {
-    const q = text.trim().toLowerCase();
-    return q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
-  }, [text, options]);
+  const shown = useMemo(() => matching(options, text), [text, options]);
   const pick = (o: SearchOption | undefined) => {
     if (!o) return;
     setText(o.label);
     setOpen(false);
     onPick(o);
   };
-  const step = (by: number) => setActive((a) => (shown.length ? (a + by + shown.length) % shown.length : -1));
   const expanded = open && shown.length > 0;
+  const acts: Record<KeyAct, () => void> = {
+    down: () => setActive((a) => stepped(a, 1, shown.length)),
+    up: () => setActive((a) => stepped(a, -1, shown.length)),
+    pick: () => pick(shown[active]),
+    close: () => setOpen(false),
+    // A second Escape (the list already closed) clears the text.
+    clear: () => {
+      setText("");
+      setActive(-1);
+    },
+  };
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return; // Enter or Escape that ends an input-method composition
+    const act = keyAct(e.key, active >= 0, expanded, text !== "");
+    if (!act) return;
+    e.preventDefault();
+    if (e.key === "Escape") e.stopPropagation(); // the list or the text only: a dialog or side panel around it stays open
+    acts[act]();
+  };
   return (
     <div className="kit-search">
       <input
@@ -40,61 +107,18 @@ export function SearchBox({ options, onPick, placeholder = "Search", label = "Se
         className="kit-input"
         onBlur={() => window.setTimeout(() => setOpen(false), 120)}
         onChange={(e) => {
-          const q = e.target.value.trim().toLowerCase();
-          const n = q ? options.filter((o) => o.label.toLowerCase().includes(q)).length : options.length;
           setText(e.target.value);
           setOpen(true);
           setActive(-1);
-          setSaid(n === 1 ? "1 result" : n + " results");
+          setSaid(resultsText(matching(options, e.target.value).length));
         }}
         onFocus={() => setOpen(true)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return; // Enter or Escape that ends an input-method composition
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            step(1);
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            step(-1);
-          } else if (e.key === "Enter" && active >= 0) {
-            e.preventDefault();
-            pick(shown[active]);
-          } else if (e.key === "Escape" && expanded) {
-            e.preventDefault(); // the list only: a dialog or side panel around it stays open
-            e.stopPropagation();
-            setOpen(false);
-          } else if (e.key === "Escape" && text) {
-            // A second Escape (the list already closed) clears the text.
-            e.preventDefault();
-            e.stopPropagation();
-            setText("");
-            setActive(-1);
-          }
-        }}
+        onKeyDown={onKey}
         placeholder={placeholder}
         role="combobox"
         value={text}
       />
-      <ul className="kit-search__list" hidden={!expanded} id={listId} role="listbox">
-        {expanded
-          ? shown.map((o, i) => (
-              <li
-                aria-selected={i === active}
-                className={`kit-search__item${i === active ? " is-active" : ""}`}
-                id={listId + "-" + i}
-                key={o.value}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  pick(o);
-                }}
-                role="option"
-              >
-                <span>{o.label}</span>
-                {o.meta && <span className="kit-search__meta">{o.meta}</span>}
-              </li>
-            ))
-          : null}
-      </ul>
+      <SearchList active={active} expanded={expanded} listId={listId} pick={pick} shown={shown} />
       <span aria-live="polite" className="kit-sr-only">
         {said}
       </span>

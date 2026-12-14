@@ -22,7 +22,9 @@ function typeahead(rows: HTMLDivElement[], current: Element, key: string) {
   const at = rows.indexOf(current as HTMLDivElement);
   const order = rows.slice(at + 1).concat(rows.slice(0, at + 1));
   const starts = (want: string) => (r: HTMLDivElement) => (r.textContent || "").trim().toLowerCase().startsWith(want);
-  return order.find(starts(typed)) || (typed.length > 1 ? undefined : order.find(starts(k)));
+  // The same letter again ("rr") matches nothing as typed: it steps on to the next row with that letter.
+  const oneLetter = typed.split("").every((c) => c === k);
+  return order.find(starts(typed)) || (oneLetter ? order.find(starts(k)) : undefined);
 }
 
 /** A hierarchy (folders, an organisation): toggles on branches, the arrow keys move and open or close, Enter or Space picks. */

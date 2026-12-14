@@ -709,20 +709,32 @@ function Submit-AgentTask {
     $entry.task = @{}
     foreach ($k in $Task.Keys) { if ($k -ne 'queueId') { $entry.task[$k] = $Task[$k] } }
     [void]$State.Queue.Add($entry)
-    while ($State.Queue.Count -gt 100) { $State.Queue.RemoveAt(0) }
     $State.Tasks.Enqueue($Task)
     Save-AgentQueue $State
     Write-CCBLog info agent "Queued $id ($($Task.kind), from $Source)" @{ title = $Title }
     $entry
 }
 
+function Limit-QueueHistory($State) {
+    # Caller holds Queue.SyncRoot. Active entries also carry restart and cancellation state.
+    $finished = 0
+    for ($i = $State.Queue.Count - 1; $i -ge 0 -and $State.Queue.Count -gt 100; $i--) {
+        $item = $State.Queue[$i]
+        if ($item.status -in 'done', 'failed', 'cancelled') {
+            $finished++
+            if ($finished -gt 100 -and $item.id -ne $State.CurrentQueueId) { $State.Queue.RemoveAt($i) }
+        }
+    }
+}
+
 function Save-AgentQueue {
     <# Writes the queue to $State.QueueFile (the web app sets it) so it survives a restart or an
        update. Finished entries are kept without their task; waiting ones with it. #>
     param($State)
-    if (-not $State.QueueFile) { return }
     [Threading.Monitor]::Enter($State.Queue.SyncRoot)
     try {
+        Limit-QueueHistory $State
+        if (-not $State.QueueFile) { return }
         $list = foreach ($e in @($State.Queue)) {
             $copy = @{}
             foreach ($k in @($e.Keys)) { if ($k -ne 'task' -or $e.status -eq 'queued') { $copy[$k] = $e[$k] } }
@@ -777,7 +789,8 @@ function Restore-AgentQueue {
         }
         [void]$State.Queue.Add($e)
     }
-    while ($State.Queue.Count -gt 100) { $State.Queue.RemoveAt(0) }
+    [Threading.Monitor]::Enter($State.Queue.SyncRoot)
+    try { Limit-QueueHistory $State } finally { [Threading.Monitor]::Exit($State.Queue.SyncRoot) }
     Write-CCBLog info agent "Queue restored" @{ entries = $State.Queue.Count; requeued = $requeued }
     if ($requeued) { Add-AgentEvent $State 'status' @{ text = "Picked up $requeued waiting task(s) from before the restart; they run in order (remove one under Actions > Runs with its x)." } }
     $requeued
@@ -1026,14 +1039,17 @@ function Invoke-DueSchedules {
         $note = if (($Now - $due).TotalMinutes -gt 5) { "Was due at $($due.ToString('yyyy-MM-dd HH:mm')) while StreamHub was closed; runs now." } else { '' }
         try {
             $entry = Start-ScheduledItem $State $s $note
-            $s.lastQueueId = $entry.id
-            if ($note) { Add-AgentEvent $State 'status' @{ text = "Scheduled '$($s.title)': $note" } }
-        } catch { Write-CCBLogError agent "Schedule $($s.id) could not start" $_ }
+        } catch {
+            Write-CCBLogError agent "Schedule $($s.id) could not start" $_
+            continue
+        }
+        $s.lastQueueId = $entry.id
         $s.lastRun = $Now.ToString('s')
         $next = Get-NextRun $s $Now
         $s.nextRun = if ($next) { $next.ToString('s') } else { $null }
         if ($s.repeat -eq 'once') { $s.enabled = $false }
         $fired++
+        if ($note) { Add-AgentEvent $State 'status' @{ text = "Scheduled '$($s.title)': $note" } }
     }
     if ($fired) { Save-Schedules $State }
     $fired
@@ -6587,7 +6603,8 @@ function Start-AgentWorker {
         # Jobs (MCP) track a task from queue to result.
         $job = if ($task.jobId) { $State.Jobs[$task.jobId] } else { $null }
         $entry = if ($task.queueId) { Get-QueueEntry $State $task.queueId } else { $null }
-        if ($entry -and $entry.status -eq 'cancelled') {
+        # A cancelled entry may have aged out of history before its task reaches the worker.
+        if ($task.queueId -and (-not $entry -or $entry.status -ne 'queued')) {
             if ($job) { $job.status = 'cancelled'; $job.endSeq = $State.Seq }
             continue
         }
