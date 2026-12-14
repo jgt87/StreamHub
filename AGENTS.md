@@ -9,8 +9,7 @@ StreamHub is a zero-install coding harness that uses Microsoft 365 Copilot Chat 
 Target machines have only what ships with Windows: **Windows PowerShell 5.1 + Edge, nothing installed.** Node is only needed on a dev machine to rebuild the UI.
 
 ## Layout
-
-Short index; each module's functions, settings, files and tests are in `docs/architecture.md` (read the row before changing a module).
+Read the relevant row in `docs/architecture.md` before changing a module.
 
 | Path | Role |
 |---|---|

@@ -2476,9 +2476,9 @@
   }
   // The typed text without spaces, a minus sign as "-", no leading +, no currency sign before it or unit after it.
   function numberText(text) {
-    var s = nfc(text).replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
-      .replace(/[\s'’  ]/g, "").replace(/−/g, "-").replace(/^\+/, "");
-    return s.replace(/^[$¢-¥₠-₿]+/, "").replace(/[^\d.,]+$/, "");   // a currency sign before it, a unit after it
+    var s = nfc(text).replace(/[\uff10-\uff19]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
+      .replace(/[\s'\u2019\u00a0\u202f]/g, "").replace(/\u2212/g, "-").replace(/^\+/, "");
+    return s.replace(/^[$\u00a2-\u00a5\u20a0-\u20bf]+/, "").replace(/[^\d.,]+$/, "");   // a currency sign before it, a unit after it
   }
   // The text before and after the last mark ("" after when there is no mark).
   function splitAtMark(s, mark) {
@@ -2489,7 +2489,7 @@
   function numberParts(text) {
     var s = numberText(text);
     var neg = s.charAt(0) === "-";
-    if (neg) s = s.slice(1).replace(/^[$¢-¥₠-₿]+/, "");
+    if (neg) s = s.slice(1).replace(/^[$\u00a2-\u00a5\u20a0-\u20bf]+/, "");
     if (!/^[\d.,]+$/.test(s) || !/\d/.test(s)) return null;
     var parts = splitAtMark(s, decimalMark(s, numberSeps().decimal)), whole = parts[0], frac = parts[1];
     if (/[.,]/.test(frac)) return null;
@@ -3484,7 +3484,7 @@
   // "4-6 of 12", "5 of 12", or "12 items" when none is laid out.
   function carouselPos(seen, n) {
     if (!seen.length) return n + " items";
-    return (seen.length > 1 ? seen[0] + "–" + seen[seen.length - 1] : seen[0]) + " of " + n;
+    return (seen.length > 1 ? seen[0] + "\u2013" + seen[seen.length - 1] : seen[0]) + " of " + n;
   }
   function setupCarousel(root) {
     var track = root.querySelector(".kit-carousel__track");

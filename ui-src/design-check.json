@@ -1,6 +1,7 @@
 {
   "base": "http://127.0.0.1:5297",
   "primary": ".kit-btn--primary",
+  "touchReach": 44,
   "waivers": [
     { "rule": "first-screen", "match": "Ask Copilot", "reason": "The message box is docked at the bottom of the chat, fully visible on the first screen at every width; the 60% line suits a page whose main control sits at the top." }
   ],

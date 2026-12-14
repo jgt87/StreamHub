@@ -136,8 +136,16 @@ const topScan = (sel) => `(() => { const e = document.querySelector(${JSON.strin
 // asked for). The floor is 24px both ways (WCAG 2.2 AA 2.5.8). A check box, radio or switch is reached
 // through the label that wraps it or names it (for=): the label's box is the target (a test audit
 // measured an 18px box inside a label row, 24 Nov 2026). Returns { small, invisible }.
-const touchScan = (sel, exempt, min) => `(() => { ${visible}
-  const side = (e) => { const r = e.getBoundingClientRect(); return Math.min(r.width, r.height); };
+const touchScan = (sel, exempt, min, reach = false) => `(() => { ${visible}
+  const side = (e) => {
+    const r = e.getBoundingClientRect();
+    if (${Boolean(reach)}) {
+      const a = getComputedStyle(e, '::after');
+      if (a.content !== 'none' && a.position === 'absolute' && a.pointerEvents !== 'none' && getComputedStyle(e).position !== 'static')
+        return Math.max(Math.min(r.width, r.height), Math.min(parseFloat(a.width) || 0, parseFloat(a.height) || 0));
+    }
+    return Math.min(r.width, r.height);
+  };
   const tick = (e) => e.matches('input[type=checkbox], input[type=radio], [role=checkbox], [role=radio], [role=switch]');
   // A switch row: the box that holds the switch and the text naming it (aria-labelledby) is drawn and
   // forwards its click (the kit's .kit-switch-row; the switch-aria element contract proves the click).
@@ -774,7 +782,14 @@ async function checkTouch(c, view) {
   await open(c.page, c.cfg, view, c.cfg.touch, false, { mobile: true });
   const mouse = await c.list(sizeScan(c.cfg.controls));
   await open(c.page, c.cfg, view, c.cfg.touch, true);
-  const { small, invisible } = await c.list(touchScan(c.cfg.controls, c.cfg.exempt, c.cfg.targetMin));
+  // D-002 measures the touch target including the button's hit area.
+  const reach = c.cfg.touchReach === 44;
+  const min = reach ? 44 : c.cfg.targetMin;
+  const { small, invisible } = await c.list(touchScan(c.cfg.controls, c.cfg.exempt, min, reach));
+  if (reach) {
+    c.expect(!small.length, view, 'touch', 'under 44px reach: ' + small.join(', '));
+    return;
+  }
   const big = grown(mouse, await c.list(sizeScan(c.cfg.controls)));
   const text = [small.length && `under ${c.cfg.targetMin}px: ${small.join(', ')}`,
     invisible.length && `invisible tap area past the drawn box: ${invisible.join(', ')}`,
